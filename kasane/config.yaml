@@ -21,17 +21,6 @@ skills:
   code-review: []
   domain: []
 
-# ドメイン別スキルオーバーレイ (用途キー解決時に共通 skills へ結合される)
-domain-skills:
-  ios:
-    impl: [swift-ui-impl-skill]
-    ui-impl: [swift-ui-impl-skill]
-  android:
-    impl: [kotlin-impl-skill, jetpack-compose-impl-skill]
-    ui-impl: [jetpack-compose-impl-skill]
-    code-review: [kotlin-impl-skill]
-    # test: Android 専用のテストスキルは存在しない (キーは定義しない)
-
 # ワーカーエージェントの起動先 (references/worker-dispatch.md が参照)
 # host = 自プラットフォームのサブエージェント / counterpart = 相方 CLI (ksn-counterpart 経由)
 # counterpart の実装系 (impl / ui-impl / extract / live) は書き込み+ネットワーク許可の sandbox で動く
