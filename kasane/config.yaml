@@ -99,5 +99,4 @@ evolve:
   skill-repos:
     - ../Kasane    # ksn-* ハーネス本体
     - ../KsSkills  # 汎用スキル群 (csharp-impl / dotnet-test 等)
-    - ../KsApp     # ksapi-ksdb-impl-skill の実体
   promote-projects: 2            # スキル反映の閾値 (昇格済みプロジェクト数)
