@@ -224,50 +224,7 @@ final class KsPagingDisplayTests: XCTestCase {
         }) { $0.allSatisfy { abs($0) < 0.5 } }
     }
 
-    // MARK: - 0 件の表示の重なりと再試行
-
-    func test0件の表示はヘッダーと重なっても手前に出て再試行を押せる() async {
-        let probe = KsPagingProbe()
-        var retry: (@MainActor () -> Void)?
-        var view = KsCollectionView([KsPagingRow](), layout: .list) { row in
-            KsPagingFixedView(text: "\(row.id)", height: Self.rowHeight)
-        }
-        .header { KsPagingLabeledView(label: "ヘッダー", height: 700) }
-        .paging(.failed, onLoadMore: probe.loadMoreAction)
-        view = view.pagingFailedPlaceholder { action in
-            let _ = { retry = action }()
-            KsPagingLabeledView(label: "失敗 (0 件)", height: 60)
-        }
-        let controller = KsCollectionViewController(configuration: view.configuration)
-        let window = Support.show(controller, size: Self.size)
-        defer { window.isHidden = true }
-        await Support.settleLayout(controller)
-        guard let placeholder = controller.pagingPlaceholderView, !placeholder.isHidden else {
-            XCTFail("0 件の表示が出ていません")
-            return
-        }
-        await Support.waitUntil("0 件の表示の中身", value: { Support.probeLabels(in: placeholder) }) {
-            $0 == ["失敗 (0 件)"]
-        }
-        placeholder.layoutIfNeeded()
-        guard let content = placeholder.hostedContentView else {
-            XCTFail("0 件の表示の中身がありません")
-            return
-        }
-        // 中身の真ん中は、ヘッダーより手前の 0 件の表示に当たる。
-        let center = content.convert(CGPoint(x: content.bounds.midX, y: content.bounds.midY), to: window)
-        let hit = window.hitTest(center, with: nil)
-        XCTAssertTrue(hit.map { $0.isDescendant(of: placeholder) } ?? false, "0 件の表示の中身に当たりません: \(String(describing: hit))")
-        // 中身の外 (ヘッダーの上端近く) は下のヘッダーへ通る。
-        let outside = window.hitTest(CGPoint(x: 20, y: 120), with: nil)
-        XCTAssertFalse(outside.map { $0.isDescendant(of: placeholder) } ?? true, "0 件の表示の外のタッチを受けています")
-        XCTAssertTrue(outside.map { $0.isDescendant(of: controller.collectionView) } ?? false)
-
-        // 再試行の操作は次ページ要求を呼ぶ。
-        XCTAssertNotNil(retry)
-        retry?()
-        await Support.waitUntil("再試行の次ページ要求", value: { probe.loadMoreCount }) { $0 == 1 }
-    }
+    // MARK: - 0 件の表示の中身と再試行
 
     // 0 件の表示の中身が別の表示に切り替わったら、新しい中身の大きさで描く (前の中身の大きさのまま切れない)。
     func test0件の表示の中身が切り替わると新しい中身の大きさで描かれる() async {
@@ -312,10 +269,10 @@ final class KsPagingDisplayTests: XCTestCase {
         let expectedMidY = safeArea.top + (Self.size.height - safeArea.top - safeArea.bottom) / 2
         XCTAssertEqual(frame.midY, expectedMidY, accuracy: 1, "真ん中にありません")
         XCTAssertEqual(frame.midX, Self.size.width / 2, accuracy: 1)
-        // スクロールしても表示範囲に留まる。
+        // 中身と一緒に動く。
         Support.scroll(controller, to: -40)
         let moved = content.convert(content.bounds, to: window)
-        XCTAssertEqual(moved.midY, expectedMidY, accuracy: 1, "スクロールで動いています")
+        XCTAssertEqual(moved.midY, expectedMidY + 40, accuracy: 1, "中身と一緒に動いていません")
     }
 
     func test項目があるときの再試行は次ページ要求を呼ぶ() async {

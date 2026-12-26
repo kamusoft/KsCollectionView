@@ -27,9 +27,9 @@ import androidx.compose.runtime.setValue
  *
  * - ページングを付けた一覧では、差し替えの直前のページングの状態で置き方を変える (core/ADR-0021)。
  *   直前が取り直し中なら、位置によらず表示範囲をコンテンツの先頭にする。直前が終端以外なら、末尾を
- *   表示中の末尾への挿入でも末尾へ送らない。直前が終端なら上の規則のまま。0 件から項目が届いたときは
- *   先頭のままにする。直前の状態は、前回の反映時に渡されたページングの状態 (ページングを付けていなかった
- *   なら無し) とする
+ *   表示中の末尾への挿入でも末尾へ送らない。直前が終端なら上の規則のまま。0 件から項目が届いたときは、
+ *   先頭を表示していれば先頭のまま、下へスクロールしていれば 0 件の表示があった場所から項目を見せる。
+ *   直前の状態は、前回の反映時に渡されたページングの状態 (ページングを付けていなかったなら無し) とする
  * - Pull to Refresh で始めた取り直しの間 (取り直しの処理を呼んでから、インジケータを出し終えるまで) に
  *   届いた差し替えは、直前の状態とページングの有無によらず、表示範囲をコンテンツの先頭にする。取得が
  *   すぐ終わり、取り直し中と差し替えが 1 回の反映にまとまっても先頭にするため
@@ -112,12 +112,8 @@ internal class KsPositionKeeper<Item> {
             return true
         }
         if (previousItems.isEmpty()) {
-            // ページングを付けた一覧は 0 件でもフッターの枠を置くため、既定の位置の保ち方では表示範囲の
-            // 先頭にあった枠を保とうとして、届いた最初のページの末尾に着地する。0 件の一覧は先頭を表示して
-            // いるので、項目が届いたときも先頭のままにする。
             if (precedingPagingState == null) return false
-            state.requestScrollToItem(0)
-            return true
+            return keepFromEmpty(state, items, key, plan, precedingPagingState)
         }
         val atStart = !state.canScrollBackward
         val atEnd = !state.canScrollForward
@@ -136,6 +132,38 @@ internal class KsPositionKeeper<Item> {
             return true
         }
         return false
+    }
+
+    /**
+     * ページングを付けた 0 件の一覧に項目が届いたときの置き方。
+     *
+     * 0 件でも 0 件の表示とフッターの枠を置くため、既定の位置の保ち方では、表示範囲の先頭にあった枠を
+     * 保とうとして、届いた最初のページの末尾に着地する。先頭を表示していれば先頭のままにする。高いヘッダーの
+     * 下までスクロールしていれば、ヘッダーに対する位置を保ち、0 件の表示があった場所から項目を見せる。
+     * 直前が終端で末尾を表示していれば、末尾への挿入と同じく末尾へ送る (core/ADR-0021)。
+     */
+    private fun keepFromEmpty(
+        state: LazyGridState,
+        items: List<Item>,
+        key: (Item) -> Any,
+        plan: KsGroupPlan,
+        precedingPagingState: KsPagingState,
+    ): Boolean {
+        if (!state.canScrollBackward) {
+            state.requestScrollToItem(0)
+            return true
+        }
+        val firstVisible = state.firstVisibleItemIndex
+        if (firstVisible >= plan.leadingCount) {
+            // ヘッダーが表示範囲の外なら、保つ枠が無くなるか項目の後ろへ動くため、項目の先頭からの位置に直す。
+            val offset = if (firstVisible == plan.leadingCount) state.firstVisibleItemScrollOffset else 0
+            state.requestScrollToItem(plan.leadingCount, offset)
+        }
+        if (precedingPagingState == KsPagingState.EndReached && !state.canScrollForward) {
+            appearing.replace(appendedKeys(emptyList(), items, key, plan))
+            endFollowRequestCount += 1
+        }
+        return true
     }
 
     /**

@@ -60,7 +60,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -87,6 +86,9 @@ private val KsEmptyItemHeight = 1.dp
 private object KsHeaderContentType
 
 private object KsFooterContentType
+
+/** 項目が 0 件のときのページングの表示の再利用種別。 */
+private object KsEmptyDisplayContentType
 
 /** グループの見出しの再利用種別。項目のテンプレートキーやルートのヘッダーと混ざらないようにする。 */
 internal object KsGroupHeaderContentType
@@ -226,6 +228,8 @@ public fun <Item> KsCollectionView(
 
     // ページングを付けた一覧では、ページングの表示を載せるためにルートのフッターの枠を常に置く。
     val hasFooterSlot = footer != null || paging != null
+    // 項目が 0 件のときのページングの表示を、項目の代わりに並べるか (core/ADR-0039)。
+    val showsEmptyDisplay = paging != null && incomingItems.isEmpty() && paging.hasEmptyDisplay
 
     // グループの構成は、配列・宣言の有無・グループの値のラムダのいずれかが変わったときに求め直す
     // (宣言の型 `KsGroups` は呼び出しのたびに作られるため、ラムダそのものの同一性で比べる)。
@@ -241,6 +245,7 @@ public fun <Item> KsCollectionView(
         pinsGroupHeaders,
         header != null,
         hasFooterSlot,
+        showsEmptyDisplay,
     ) {
         resolveGroups(
             items = incomingItems,
@@ -249,6 +254,7 @@ public fun <Item> KsCollectionView(
             pinsHeaders = pinsGroupHeaders,
             hasRootHeader = header != null,
             hasRootFooter = hasFooterSlot,
+            showsEmptyDisplay = showsEmptyDisplay,
         )
     }
 
@@ -362,6 +368,11 @@ public fun <Item> KsCollectionView(
     KsDiagnostics.WarnOnce(diagnostics)
 
     val density = LocalDensity.current
+    val rootSlotHeights = remember { KsRootSlotHeights() }
+    // 0 件のまま届いた更新か。項目の差し替えではないため、フッターを配置のアニメーションで動かさない。
+    val emptinessMark = remember { KsEmptinessMark() }
+    val staysEmpty = emptinessMark.isEmpty && displayedItems.isEmpty()
+    SideEffect { emptinessMark.isEmpty = displayedItems.isEmpty() }
     // 上端の安全領域に重なって置かれたときに、固定中の見出しを止める境目。
     val topSafeArea = rememberKsTopSafeArea()
     val spacing = KsGroupSpacing.of(layout)
@@ -394,6 +405,7 @@ public fun <Item> KsCollectionView(
             itemIndex >= 0 -> template?.invoke(displayedItems[itemIndex]) ?: KsSingleTemplateKey
             groupPlan.groupOfHeaderLazy(lazyIndex) >= 0 -> KsGroupHeaderContentType
             groupPlan.isRootHeader(lazyIndex) -> KsHeaderContentType
+            groupPlan.isEmptyDisplay(lazyIndex) -> KsEmptyDisplayContentType
             else -> KsFooterContentType
         }
     }
@@ -675,6 +687,22 @@ public fun <Item> KsCollectionView(
             null
         }
 
+        // 0 件の表示の置き場の材料。0 件の間だけ、行の並べ方で表示とフッターの位置を決める。
+        val emptyDisplayMetrics = if (groupPlan.hasEmptyDisplay) {
+            KsEmptyDisplayMetrics(
+                containerWidth = constraints.maxWidth,
+                containerHeight = constraints.maxHeight,
+                contentPadding = contentPadding,
+                layoutDirection = layoutDirection,
+                safeArea = topSafeArea,
+                heights = rootSlotHeights,
+                hasHeader = header != null,
+                hasFooter = footer != null,
+            )
+        } else {
+            null
+        }
+
         LazyVerticalGrid(
             columns = cells,
             state = gridState,
@@ -698,7 +726,7 @@ public fun <Item> KsCollectionView(
             contentPadding = contentPadding,
             // 行間は項目の上下の余白として置く (KsGroupSpacing)。ここで一律に入れると、見出しと
             // ヘッダー / フッターの前後にも入ってしまう。
-            verticalArrangement = Arrangement.Top,
+            verticalArrangement = emptyDisplayMetrics?.arrangement ?: Arrangement.Top,
             horizontalArrangement = Arrangement.spacedBy(layout.effectiveColumnSpacing),
         ) {
             if (header != null) {
@@ -707,7 +735,11 @@ public fun <Item> KsCollectionView(
                     span = { GridItemSpan(maxLineSpan) },
                     contentType = KsHeaderContentType,
                 ) {
-                    KsFullSpanBox(heightTracker, animatesPlacement = true) { header() }
+                    KsFullSpanBox(
+                        heightTracker,
+                        animatesPlacement = true,
+                        appearance = if (paging != null) rootSlotHeights.headerModifier else Modifier,
+                    ) { header() }
                 }
             }
 
@@ -868,10 +900,24 @@ public fun <Item> KsCollectionView(
                 }
             }
 
+            if (emptyDisplayMetrics != null && paging != null) {
+                val emptyDisplay = KsPagingDisplay.resolve(paging.state, isEmpty = true)
+                    ?.let { paging.content(it, retryPaging, loadingIndicatorColor) }
+                item(
+                    key = KsRootSlotKey.EmptyDisplay,
+                    span = { GridItemSpan(maxLineSpan) },
+                    contentType = KsEmptyDisplayContentType,
+                ) {
+                    Box(emptyDisplayMetrics.displayModifier(), contentAlignment = Alignment.Center) {
+                        emptyDisplay?.invoke()
+                    }
+                }
+            }
+
             if (hasFooterSlot) {
                 // 項目があるときの失敗と終端の表示は、フッターの枠の中でフッターの上に置く (最後の項目の
                 // 後ろ・ルートのフッターの前)。次のページの読み込み中は枠に置かず、見えている範囲の下端に
-                // 重ねる (下)。項目が 0 件のときは枠のページングの部分には何も出さない。
+                // 重ねる (下)。項目が 0 件のときは枠のページングの部分には何も出さない (0 件の表示は上の項目)。
                 val pagingFooter = if (paging != null && displayedItems.isNotEmpty()) {
                     KsPagingDisplay.resolve(paging.state, isEmpty = false)
                         ?.takeIf { it.isFooter }
@@ -886,31 +932,15 @@ public fun <Item> KsCollectionView(
                     span = { GridItemSpan(maxLineSpan) },
                     contentType = KsFooterContentType,
                 ) {
-                    KsFullSpanBox(heightTracker, animatesPlacement = true) {
+                    KsFullSpanBox(
+                        heightTracker,
+                        animatesPlacement = true,
+                        placesImmediately = staysEmpty,
+                        appearance = if (paging != null) rootSlotHeights.footerModifier else Modifier,
+                    ) {
                         if (paging != null) KsPagingFooterStack(pagingFooter, footer) else footer?.invoke()
                     }
                 }
-            }
-        }
-
-        // 項目が 0 件のときのページングの表示は、項目の代わりに見えている範囲 (上下の安全領域を除く) の
-        // 真ん中に、ルートのヘッダー / フッターより手前に重ねる (core/ADR-0025)。入れ物自体はタッチを
-        // 受けないため、表示の外の操作 (ヘッダー / フッター・引っ張り) は下の一覧へ通る。
-        val placeholder = if (paging != null && displayedItems.isEmpty()) {
-            KsPagingDisplay.resolve(paging.state, isEmpty = true)
-                ?.let { paging.content(it, retryPaging, loadingIndicatorColor) }
-        } else {
-            null
-        }
-        if (placeholder != null) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .zIndex(1f)
-                    .ksExcludingVerticalSafeArea(topSafeArea),
-                contentAlignment = Alignment.Center,
-            ) {
-                placeholder()
             }
         }
 
@@ -1049,38 +1079,27 @@ private fun pagingInput(
 }
 
 /**
- * 上下の安全領域に重なった分を除いた範囲に中身を置く。重なりは配置の中で読み、値が変わったら置き直す。
- */
-private fun Modifier.ksExcludingVerticalSafeArea(safeArea: KsTopSafeArea): Modifier =
-    layout { measurable, constraints ->
-        val top = safeArea.overlapPx()
-        val bottom = safeArea.bottomOverlapPx()
-        val height = (constraints.maxHeight - top - bottom).coerceAtLeast(0)
-        val placeable = measurable.measure(Constraints.fixed(constraints.maxWidth, height))
-        layout(constraints.maxWidth, constraints.maxHeight) {
-            placeable.place(0, top)
-        }
-    }
-
-/**
  * 全幅の項目 (ルートのヘッダー / フッター・グループの見出し) の入れ物。
  *
  * 項目と同じく、中身の高さの変化をアニメーションする。
  *
  * @param tracker 同じコレクションの高さの補間の状態
  * @param animatesPlacement 配列の差し替えによる配置の変化をアニメーションさせるかどうか
- * @param appearance 配置のアニメーションの内側に付ける、出現のフェードの修飾
+ * @param placesImmediately 配置の変化を、アニメーションさせずに反映するかどうか。[animatesPlacement] を外すと
+ *   次の差し替えで前の位置を使えなくなるため、動きだけを止めるときに使う
+ * @param appearance 配置のアニメーションの内側に付ける、出現のフェードや高さを控える修飾
  */
 @Composable
 private fun LazyGridItemScope.KsFullSpanBox(
     tracker: KsHeightAnimationTracker,
     animatesPlacement: Boolean = false,
+    placesImmediately: Boolean = false,
     appearance: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     Box(
         modifier = Modifier
-            .then(if (animatesPlacement) ksAnimateItem(tracker) else Modifier)
+            .then(if (animatesPlacement) ksAnimateItem(tracker, placesImmediately) else Modifier)
             .then(appearance)
             .fillMaxWidth()
             .ksAnimatedHeight(tracker = tracker),
@@ -1139,11 +1158,14 @@ private val KsItemPlacementSpec = spring(
  *
  * 補間の状態はコンポジションの中で読む (補間の開始と終了で呼び出し元が作り直される)。
  *
- * 並べ替えで持ち上げた項目 ([lifted]) も配置の変化をアニメーションさせない。持ち上げた項目は指の下に
- * 描き、置き場所の入れ替えを配置のアニメーションで追いかけないため。
+ * [placesImmediately] の間も配置の変化をアニメーションさせない。並べ替えで持ち上げた項目 (指の下に描き、
+ * 置き場所の入れ替えを追いかけない) と、0 件のまま状態だけが変わったときのフッターに使う。
  */
-private fun LazyGridItemScope.ksAnimateItem(tracker: KsHeightAnimationTracker, lifted: Boolean = false): Modifier =
-    Modifier.animateItem(placementSpec = if (tracker.isAnimating || lifted) null else KsItemPlacementSpec)
+private fun LazyGridItemScope.ksAnimateItem(
+    tracker: KsHeightAnimationTracker,
+    placesImmediately: Boolean = false,
+): Modifier =
+    Modifier.animateItem(placementSpec = if (tracker.isAnimating || placesImmediately) null else KsItemPlacementSpec)
 
 /**
  * 固定中の見出しを、上端の安全領域の境目より上へ行かせない。
@@ -1180,6 +1202,11 @@ private fun Modifier.ksPinnedHeaderSafeArea(
 /** 項目の上下に間隔を置く。間隔が無いときは修飾を足さない。 */
 private fun Modifier.ksItemSpacing(top: Dp, bottom: Dp): Modifier =
     if (top > 0.dp || bottom > 0.dp) padding(top = top, bottom = bottom) else this
+
+/** 前回の反映時に、項目が 0 件だったか。 */
+private class KsEmptinessMark {
+    var isEmpty: Boolean = false
+}
 
 /** 命令の解決と位置の保持が読む、最後に解いた列数。 */
 private class KsResolvedColumns {

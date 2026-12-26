@@ -22,6 +22,7 @@ import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.invalidateMeasurement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.constrainHeight
@@ -128,6 +129,17 @@ private class KsAnimatedHeightNode(
 
     /** 進行中の補間。項目の再利用・切り離しのときに打ち切る。 */
     private var animationJob: Job? = null
+
+    /** 補間の途中で打ち切られ、まだ測り直していないか。 */
+    private var wasInterrupted: Boolean = false
+
+    override fun onAttach() {
+        // 補間の途中で画面の外へ出た箱は、再び使われても制約が同じなら測り直されず、途中の高さで止まる。
+        if (wasInterrupted) {
+            wasInterrupted = false
+            invalidateMeasurement()
+        }
+    }
 
     override fun onDetach() {
         reset()
@@ -240,6 +252,8 @@ private class KsAnimatedHeightNode(
     }
 
     private fun reset() {
+        // 再利用では、切り離しより先にここへ来る。
+        if (height?.let { it.value != targetHeight } == true) wasInterrupted = true
         animationJob?.cancel()
         animationJob = null
         height = null

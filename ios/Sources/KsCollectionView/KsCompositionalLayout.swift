@@ -1,6 +1,6 @@
 import UIKit
 
-// エンジンが使う compositional layout。項目の配置は compositional layout に任せ、次の 2 つだけを足す。
+// エンジンが使う compositional layout。項目の配置は compositional layout に任せ、次の 3 つだけを足す。
 //
 // 1. 塊に割れたグループの見出しを、グループ全体で 1 つの見出しとして固定する (ios/ADR-0010)。
 //    compositional layout の固定はセクション (内部の塊) 単位で、そのままでは塊の境目で見出しが
@@ -13,6 +13,8 @@ import UIKit
 //    差分の適用のアニメーションの中で表示範囲も一緒に動くよう、更新のアニメーションの中で表示位置を動かす。
 //    更新の後の位置を問い合わせる `targetContentOffset(forProposedContentOffset:)` の戻り値は、
 //    差分の適用では使われない。
+// 3. 項目が 0 件のときのページングの表示の場所を、ルートのヘッダーとフッターの間に空ける (core/ADR-0039)。
+//    項目の無いセクションの余白は場所を取らないため、フッターの枠の位置と内容の長さを書き換えて空ける。
 internal final class KsCompositionalLayout: UICollectionViewCompositionalLayout {
     // 見出しを固定する構成のときに書き換えの材料を返す。固定しないときは nil を返す。
     var groupHeaderPinning: (() -> KsGroupHeaderPinning?)?
@@ -27,7 +29,43 @@ internal final class KsCompositionalLayout: UICollectionViewCompositionalLayout 
     // 見せない項目。並べ替えで置かずに終え、持ち上げた項目が元の位置へ戻る動きの間だけ、元の位置のセルを隠す。
     var hiddenItemIndexPath: IndexPath?
 
+    // 項目が 0 件のときのページングの表示のために、ルートのヘッダーとフッターの間に空ける高さ。項目がある間は 0。
+    // 差分の適用と同時に変えるときは直接書き換え、それ以外は `updateEmptyDisplayHeight(_:)` で変える。
+    var emptyDisplayHeight: CGFloat = 0
+
+    // 空ける高さを変え、フッターの位置と内容の長さを求め直させる。
+    //
+    // 全体を無効化すると、ルートのヘッダー / フッターの枠が推定の高さに戻り、下へスクロールした位置が先頭へ飛ぶ。
+    // 表示範囲の変化に使う無効化の内容を渡して、測った高さを保ったまま位置だけを求め直させる。
+    func updateEmptyDisplayHeight(_ height: CGFloat) {
+        guard emptyDisplayHeight != height else { return }
+        emptyDisplayHeight = height
+        guard let collectionView else { return }
+        invalidateLayout(with: invalidationContext(forBoundsChange: collectionView.bounds))
+    }
+
+    override var collectionViewContentSize: CGSize {
+        var size = super.collectionViewContentSize
+        size.height += emptyDisplayHeight
+        return size
+    }
+
     override func layoutAttributesForElements(in rect: CGRect) -> [UICollectionViewLayoutAttributes]? {
+        guard emptyDisplayHeight > 0 else { return itemAndHeaderAdjustedAttributes(in: rect) }
+        // フッターは空けた高さの分だけ下にあるため、範囲に入るかを動かした後の位置で決め直す。
+        var attributes = itemAndHeaderAdjustedAttributes(in: rect)?.filter {
+            $0.representedElementKind != KsSupplementaryKind.rootFooter
+        } ?? []
+        if let footer = layoutAttributesForSupplementaryView(
+            ofKind: KsSupplementaryKind.rootFooter,
+            at: IndexPath(index: 0)
+        ), footer.frame.intersects(rect) {
+            attributes.append(footer)
+        }
+        return attributes
+    }
+
+    private func itemAndHeaderAdjustedAttributes(in rect: CGRect) -> [UICollectionViewLayoutAttributes]? {
         guard let attributes = super.layoutAttributesForElements(in: rect) else { return nil }
         let pinning = groupHeaderPinning?()
         guard pinning != nil || hiddenItemIndexPath != nil else { return attributes }
@@ -61,6 +99,11 @@ internal final class KsCompositionalLayout: UICollectionViewCompositionalLayout 
         at indexPath: IndexPath
     ) -> UICollectionViewLayoutAttributes? {
         let original = super.layoutAttributesForSupplementaryView(ofKind: elementKind, at: indexPath)
+        if elementKind == KsSupplementaryKind.rootFooter, emptyDisplayHeight > 0 {
+            guard let shifted = original?.copy() as? UICollectionViewLayoutAttributes else { return original }
+            shifted.frame.origin.y += emptyDisplayHeight
+            return shifted
+        }
         guard
             let original,
             elementKind == KsSupplementaryKind.groupHeader,

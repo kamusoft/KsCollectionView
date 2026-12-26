@@ -194,48 +194,6 @@ internal class KsPagingDisplayTest {
         composeTestRule.awaitCondition("待機で消える") { composeTestRule.countIndeterminateProgress() == 0 }
     }
 
-    /**
-     * 表示範囲の真ん中まで届く高さのルートのヘッダーと重なっても、失敗 (0 件) の表示がヘッダーより手前に
-     * 見え、中の再試行を押せる (タッチはヘッダーに奪われない)。
-     */
-    @Test
-    fun emptyDisplayOverHeaderIsFrontmostAndRetryIsTappable() {
-        val vm = KsPagingProbeVm(emptyList(), state = KsPagingState.Failed)
-        var headerTaps = 0
-        composeTestRule.setContent {
-            TestContainer(width, height) {
-                KsCollectionView(
-                    items = vm.items,
-                    key = { it.id },
-                    header = {
-                        Box(
-                            Modifier.fillMaxWidth().height(height * 0.75f).clickable { headerTaps += 1 }
-                                .testTag("root-header"),
-                        )
-                    },
-                    paging = KsPaging(
-                        state = vm.state,
-                        onLoadMore = vm.loadMore,
-                        failedPlaceholder = { retry ->
-                            Text("再試行", Modifier.clickable(onClick = retry).testTag("retry"))
-                        },
-                    ),
-                ) { template { item -> PagingRow(item) } }
-            }
-        }
-        composeTestRule.waitForIdle()
-        val retry = composeTestRule.onNodeWithTag("retry").getUnclippedBoundsInRoot()
-        assertTrue("再試行はヘッダーと重なる位置にある", retry.bottom < composeTestRule.bottomOfTag("root-header"))
-
-        composeTestRule.onNodeWithTag("retry").performClick()
-        composeTestRule.awaitCondition("再試行の次ページ要求", observed = { vm.loadMoreCount }) { vm.loadMoreCount == 1 }
-        assertEquals("ヘッダーはタッチを受けない", 0, headerTaps)
-
-        // 0 件の表示の外 (ヘッダーの上端近く) へのタッチはヘッダーへ通る。
-        composeTestRule.onNodeWithTag("root-header").performClickAt(topFraction = 0.05f)
-        assertEquals("表示の外のタッチはヘッダーへ通る", 1, headerTaps)
-    }
-
     /** 0 件の表示は、上下の安全領域 (ステータスバー・ナビゲーションバー) を除いた範囲の真ん中に出る。 */
     @Test
     fun emptyDisplayIsCenteredWithinVerticalSafeArea() {
