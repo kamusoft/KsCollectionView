@@ -81,3 +81,8 @@
 - 2026-12-26 no-item-placeholder-overlaps-tall-header [点検] 所要 73 分 (最長のワーカー: 1 周目のレビュー 約 5 分)。review-005.md は APPROVED、verify-003.md は VALID (条件: 4 系統の全件の成功)、相方のレビューは提案 1 回・実装 3 回 (先頭 8ec3e56) — 根拠: — / 覆すコスト: — / 記録: —
 - 2026-12-26 no-item-placeholder-overlaps-tall-header [点検] 統合確認 OK 64edf82 (4 系統の合計 7 分 19 秒 / 上限 10 分。件数は順に 608/48/538/164、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
 - 2026-12-26 platform-placement-parity-check [起動] 項目の担当 (レーン 1) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-26 no-item-placeholder-overlaps-tall-header [起動] 蒸留担当 — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-26 no-item-placeholder-overlaps-tall-header [決定] core/ADR-0039 を自動承認した (オーナー未確認の印を footer に付けた)。core/ADR-0024・0025 に `amended-by: 0039` を書いた — 根拠: 委任状の「自動承認」と、任せない判断の例外 (この一部改訂はオーナーが 2026-12-26 に認めた) / 覆すコスト: 高 (ADR) / 記録: kasane/decisions/core/0039-empty-displays-in-content-flow.md
+- 2026-12-26 no-item-placeholder-overlaps-tall-header [点検] 蒸留 OK 2443b37 (concepts 6 枚を更新)。証跡の画像 14 件は config の `archive-media: delete` で作業ツリーから消えた (コミット 64edf82 から取り出せる) — 根拠: — / 覆すコスト: — / 記録: archive
+- 2026-12-26 no-item-placeholder-overlaps-tall-header [見送り] iOS で、広がる中身 (`.frame(maxHeight: .infinity)`・`ScrollView` など) を 0 件の表示に差し替えたときの見え方は、確かめた記録が無いので concepts に書いていない — 根拠: 蒸留担当の判断 / 覆すコスト: 低 / 記録: この行
+- 2026-12-26 no-item-placeholder-overlaps-tall-header [見送り] 概念の分割 (提案): `android/architecture/compose-wrapper.md` (散文 約 11,100 字) と `ios/architecture/collection-engine.md` (約 16,600 字)。どちらもこの変更の前から目安の 10,000 字を超えている — 根拠: 蒸留担当の提案 / 覆すコスト: 低 / 記録: —
