@@ -390,6 +390,50 @@ internal class KsCollectionViewInteractionTest {
         assertNear(containerHeight / 2, center, "対象が表示範囲の中央に来る")
     }
 
+    /** 高さの不揃いな項目も、上下で違う余白の内側に合わせて着地する。 */
+    @Test
+    fun unevenItemsAlignInsideContentPadding() {
+        val controller = KsScrollController()
+        setUnevenContent(
+            controller,
+            contentPadding = { PaddingValues(top = 40.dp, bottom = 60.dp) },
+            oversizedIndex = 15,
+        )
+        for (index in listOf(8, 20, 10, 22)) {
+            for (position in KsScrollPosition.entries) {
+                runCommand(controller) { scrollTo("item-$index", position, animated = false) }
+                val height = unevenHeight(index, 15)
+                val top = when (position) {
+                    KsScrollPosition.Start -> 40.dp
+                    KsScrollPosition.Center -> 40.dp + (containerHeight - 100.dp - height) / 2
+                    KsScrollPosition.End -> containerHeight - 60.dp - height
+                }
+                assertNear(top, topOf("item-$index"), "$index 番・$position")
+            }
+        }
+    }
+
+    /** 画面の外で高くなったヘッダーのある一覧でも、先頭へ送るとヘッダーの全体が見える。 */
+    @Test
+    fun scrollToStartShowsWholeHeaderThatGrewOffscreen() {
+        val controller = KsScrollController()
+        var headerHeight by mutableStateOf(80.dp)
+        setUnevenContent(
+            controller,
+            contentPadding = { PaddingValues(top = 40.dp, bottom = 60.dp) },
+            oversizedIndex = 15,
+            headerHeight = { headerHeight },
+        )
+        for ((animated, height) in listOf(false to 420.dp, true to 300.dp)) {
+            runCommand(controller) { scrollTo("item-25", animated = false) }
+            composeTestRule.runOnUiThread { headerHeight = height }
+            composeTestRule.waitForIdle()
+            runCommand(controller) { scrollToStart(animated) }
+            assertNear(40.dp, topOf("header"), "ヘッダーの上端・動き $animated")
+            assertNear(40.dp + height, topOf("item-0"), "先頭の項目・動き $animated")
+        }
+    }
+
     /** 余白の内側に収まらない項目は、中央・末尾の指定でも先頭合わせになる。 */
     @Test
     fun oversizedItemAlignsToStartForCenterAndEnd() {
@@ -924,6 +968,7 @@ internal class KsCollectionViewInteractionTest {
         contentPadding: () -> PaddingValues,
         oversizedIndex: Int,
         pinnedHeaders: Boolean = false,
+        headerHeight: () -> Dp? = { null },
         footerHeight: () -> Dp? = { null },
     ) {
         fun indexOf(item: TestItem) = item.id.removePrefix("item-").toInt()
@@ -934,6 +979,9 @@ internal class KsCollectionViewInteractionTest {
                     items = items,
                     key = { it.id },
                     contentPadding = contentPadding(),
+                    header = headerHeight()?.let { height ->
+                        { Box(Modifier.fillMaxWidth().height(height).testTag("header")) }
+                    },
                     footer = footerHeight()?.let { height ->
                         { Box(Modifier.fillMaxWidth().height(height).testTag("footer")) }
                     },

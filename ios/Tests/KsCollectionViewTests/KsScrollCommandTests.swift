@@ -269,6 +269,52 @@ final class KsScrollCommandTests: XCTestCase {
         }
     }
 
+    func test命令の途中に余白や見出しや行の高さが変わっても見えている行は大きく飛ばず戻らない() async {
+        let plain = Settings(), pinned = Settings(pinsGroups: true)
+        let added = { (group: Int) in (0..<20).map { Row(id: 1_000 + $0, height: 40 + CGFloat($0 * 37 % 90), group: group) } }
+        let taller = { (rows: [Row]) in rows.map { Row(id: $0.id, height: $0.height + 35, group: $0.group) } }
+        let cases: [(String, Settings, Settings, ([Row]) -> [Row])] = [
+            ("余白", plain, Settings(top: 140, bottom: 10), { $0 }),
+            ("行間", plain, Settings(layout: .list(rowSpacing: 20)), { $0 }),
+            ("固定の見出しのあるグループの追加", pinned, pinned, { added(99) + $0 }),
+            ("前への追加と行の高さ", plain, plain, { added(0) + taller($0) }),
+        ]
+        for (label, settings, next, change) in cases {
+            for (from, to) in [(62, 72), (152, 143)] {
+                let label = "\(label)・\(from) から \(to)"
+                let rows = Self.makeRows(190)
+                let (controller, scroll, window) = await show(settings, rows: rows)
+                defer { window.isHidden = true }
+                await run(.item(from, .start), animated: false, scroll, controller)
+                scroll.scrollTo(id: to)
+                await waitUntilMoving(controller)
+                await Support.waitUntil("行き先までの残り (\(label))", value: { () -> CGFloat in
+                    let target = self.expectedOffset(.item(to, .start), settings, controller)
+                    return abs(target - controller.collectionView.contentOffset.y)
+                }) { $0 < 120 }
+                XCTAssertTrue(controller.isCommandScrolling, "更新の前に着いています (\(label))")
+
+                controller.collectionView.layoutIfNeeded()
+                let visible = controller.collectionView.indexPathsForVisibleItems.sorted()
+                    .compactMap { controller.dataSource.itemIdentifier(for: $0)?.value }
+                let observed = visible[visible.count / 2]
+                func screenPosition() -> CGFloat {
+                    frame(of: observed, controller).minY - controller.collectionView.contentOffset.y
+                }
+                let before = screenPosition()
+                let recorder = KsScrollMotionRecorder(controller.collectionView)
+                controller.update(configuration: makeConfiguration(next, change(rows), scroll))
+                // 見えている行の高さや間隔そのものの変化の分は動く。
+                XCTAssertEqual(screenPosition(), before, accuracy: 100, "行が飛んでいます (\(label))")
+                await waitUntilLanded(controller)
+                recorder.stop()
+                XCTAssertLessThan(recorder.largestReverseMovement, 30, "逆向きに動いています (\(label))")
+                await Support.settleLayout(controller)
+                assertLanded(.item(to, .start), next, controller, label)
+            }
+        }
+    }
+
     func test見えている2行の片方が遠くへ移っても追わない() async {
         for index in [0, 1] {
             let rows = Self.makeRows(120, height: 600)

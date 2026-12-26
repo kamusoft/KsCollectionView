@@ -280,6 +280,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         }
         isUpdatingConfiguration = true
         stopCommandScrollIfDestinationDisappears(from: configuration)
+        let commandScrollView = commandScrollViewState()
         // 先頭・末尾を表示しているかは、ヘッダーの高さを確定させる前の内容で判定する。縮んだ後の短い内容で判定すると、
         // 末尾を見ていなくても末尾への挿入で新しい末尾へ送り、末尾だけを見ていても先頭への挿入で先頭へ送ってしまう
         // (core/ADR-0018)。
@@ -407,6 +408,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         if !showedContentTopInUpdate, !isCommandScrolling {
             keepContentOffsetWhileEmpty(previousOffset, animated: losesAllItems)
         }
+        keepVisibleItemsInPlaceDuringCommandScroll(from: commandScrollView)
         isUpdatingConfiguration = false
         // 差分の適用中なら、適用の完了時に実行される。
         flushPendingCommands()
@@ -1252,8 +1254,6 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             // 差分の適用と同時に端へ合わせる。適用の完了時に、前に控えた位置へ戻さない。
             discardPositionAdjustments()
         }
-        let remainingDistance = commandScrollRemainingDistance()
-        let visiblePositions = isCommandScrolling ? visibleItemPositions() : [:]
         dataSource.apply(snapshot, animatingDifferences: animates) { [weak self] in
             guard let self else { return }
             applyingSnapshotCount = max(0, applyingSnapshotCount - 1)
@@ -1283,21 +1283,18 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             flushPendingCommands()
             evaluatePaging()
         }
-        // 適用の完了は後のフレームに届くことがあるため、待たずに合わせる。
-        keepVisibleItemsInPlaceDuringCommandScroll(
-            previousPositions: visiblePositions,
-            previousRemainingDistance: remainingDistance
-        )
     }
 
-    // 見えている項目の、上端の画面の上での位置。
-    private func visibleItemPositions() -> [KsItemIdentifier: CGFloat] {
+    // 命令で動いている途中の見え方。見えている項目の上端の画面の上での位置と、行き先までの残りの距離。
+    // 動いている命令が無ければ nil。
+    private func commandScrollViewState() -> (positions: [KsItemIdentifier: CGFloat], remainingDistance: CGFloat)? {
+        guard let remainingDistance = commandScrollRemainingDistance() else { return nil }
         var positions: [KsItemIdentifier: CGFloat] = [:]
         for indexPath in collectionView.indexPathsForVisibleItems {
             guard let identifier = dataSource.itemIdentifier(for: indexPath) else { continue }
             positions[identifier] = itemPosition(of: identifier)
         }
-        return positions
+        return (positions, remainingDistance)
     }
 
     private func itemPosition(of identifier: KsItemIdentifier) -> CGFloat? {
@@ -1306,24 +1303,28 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             .map { $0.frame.minY - collectionView.contentOffset.y }
     }
 
-    // 命令で動いている間の差し替えで、見えている項目が画面の上で飛ばないよう、動いた分だけ表示位置をずらす。
+    // 命令で動いている間の更新で、見えている項目が画面の上で飛ばないよう、動いた分だけ表示位置をずらす。
     // 行き先までの残りは次のフレームで求め直すため、着地の位置は変わらない。
     //
     // 並べ替えで一部の項目だけが遠くへ動いても追わないよう、見えていた項目の動きの中央の値を使う。
-    // それでも行き先を通り越すなら、戻る動きになるためずらさない。
+    // それでも行き先を 1 画面より大きく通り越すなら、戻る動きになるためずらさない。
     private func keepVisibleItemsInPlaceDuringCommandScroll(
-        previousPositions: [KsItemIdentifier: CGFloat],
-        previousRemainingDistance: CGFloat?
+        from previous: (positions: [KsItemIdentifier: CGFloat], remainingDistance: CGFloat)?
     ) {
-        guard isCommandScrolling, let previousRemainingDistance else { return }
+        guard isCommandScrolling, let previous else { return }
         collectionView.layoutIfNeeded()
-        let shifts = previousPositions
-            .compactMap { identifier, previous in itemPosition(of: identifier).map { $0 - previous } }
+        let shifts = previous.positions
+            .compactMap { identifier, position in itemPosition(of: identifier).map { $0 - position } }
             .sorted()
         guard !shifts.isEmpty, let remainingDistance = commandScrollRemainingDistance() else { return }
         // 件数が偶数なら、中央の 2 つのうち小さく動いた方。
         let shift = [shifts[(shifts.count - 1) / 2], shifts[shifts.count / 2]].min { abs($0) < abs($1) } ?? 0
-        guard previousRemainingDistance * (remainingDistance - shift) >= 0 else { return }
+        let remainingAfterShift = remainingDistance - shift
+        guard previous.remainingDistance * remainingAfterShift >= 0
+            || abs(remainingAfterShift) <= collectionView.bounds.height
+        else {
+            return
+        }
         let offset = clampedVerticalOffset(collectionView.contentOffset.y + shift)
         collectionView.setContentOffset(CGPoint(x: collectionView.contentOffset.x, y: offset), animated: false)
     }
@@ -1434,12 +1435,14 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         guard hasAppliedSnapshot, !isApplyingSnapshot else { return }
         guard currentChunkSize() != appliedChunkSize else { return }
         chunkRebuildCount += 1
+        let commandScrollView = commandScrollViewState()
         captureAnchor()
         apply(
             items: configuration.items,
             animatingDifferences: false,
             rebuildingVisibleCellContentOnEqualItems: false
         )
+        keepVisibleItemsInPlaceDuringCommandScroll(from: commandScrollView)
     }
 
     // 同じグループの値が配列の離れた位置に再び現れる入力は不正入力 (core/ADR-0011、core/ADR-0015)。
