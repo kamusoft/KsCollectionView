@@ -85,7 +85,9 @@ internal final class KsHostingSupplementaryView: UICollectionReusableView {
 
     // 今の中身で決まる枠の高さを、中身を外さずに測る。中身を載せていなければ nil を返す。
     func measuredHeight() -> CGFloat? {
-        guard hostedView != nil else { return nil }
+        guard let hostedView else { return nil }
+        // 中身の View が自分で観測しているモデルの変化は、描き直すまで大きさに反映されない。先に反映させる。
+        hostedView.layoutIfNeeded()
         let attributes = UICollectionViewLayoutAttributes()
         attributes.frame = CGRect(origin: .zero, size: bounds.size)
         return preferredLayoutAttributesFitting(attributes).size.height

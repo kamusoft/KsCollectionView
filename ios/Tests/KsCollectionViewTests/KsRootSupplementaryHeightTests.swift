@@ -169,6 +169,59 @@ final class KsRootSupplementaryHeightTests: XCTestCase {
         }
     }
 
+    func test中身がモデルを観測していても項目の追加と同時の変化で表示位置を動かさない() async {
+        for (from, to) in [(CGFloat(40), CGFloat(140)), (140, 40)] {
+            let label = "\(from) → \(to)"
+            let model = KsHeightModel()
+            model.height = from
+            let content = { KsObservedHeightView(model: model) }
+            let controller = KsCollectionViewController(configuration: makeConfiguration(header: content))
+            let window = Support.show(controller, size: Self.size)
+            defer { window.isHidden = true }
+            await Support.waitForItems(50, in: controller)
+            Support.scroll(controller, to: 20)
+            await Support.settleLayout(controller)
+
+            // モデルの変化が中身に反映される前に、一覧の更新を届ける。
+            model.height = to
+            controller.update(configuration: makeConfiguration(count: 60, header: content))
+            await Support.waitForItems(60, in: controller)
+            await Support.settleLayout(controller)
+            XCTAssertEqual(headerFrame(in: controller)?.height ?? -1, to, accuracy: 0.5, label)
+            XCTAssertEqual(controller.collectionView.contentOffset.y, 20, accuracy: 0.5, "表示位置が動いています (\(label))")
+        }
+    }
+
+    func test末尾へ留めるかはヘッダーの高さが変わる前の表示位置で決まる() async {
+        // 16 行 (704pt) は、ヘッダーが 140pt なら表示範囲 (800pt) より長く、40pt なら収まる。
+        let cases: [(from: CGFloat, to: CGFloat, offset: CGFloat, keepsBottom: Bool)] = [
+            // 末尾が見えていなければ、縮んで収まっても末尾へ送らない。
+            (140, 40, 0, false), (140, 40, 20, false),
+            // 全体が見えていれば末尾にもいるため、伸びて収まらなくなっても末尾に留める (core/ADR-0018)。
+            (40, 140, 0, true),
+        ]
+        for (from, to, offset, keepsBottom) in cases {
+            let label = "\(from) → \(to) / 表示位置 \(offset)"
+            let controller = makeController(header: from, count: 16)
+            let window = Support.show(controller, size: Self.size)
+            defer { window.isHidden = true }
+            await Support.waitForItems(16, in: controller)
+            Support.scroll(controller, to: offset)
+            await Support.settleLayout(controller)
+
+            controller.update(configuration: makeConfiguration(header: to, count: 60))
+            await Support.waitForItems(60, in: controller)
+            await Support.settleLayout(controller)
+            let position = controller.collectionView.contentOffset.y
+            if keepsBottom {
+                XCTAssertEqual(position, Support.bottomOffset(in: controller), accuracy: 0.5, "末尾に留まっていません (\(label))")
+            } else {
+                // 縮んだ内容がいったん画面に収まるため、iOS 17 では先頭まで戻ることがある。
+                XCTAssertLessThanOrEqual(position, offset + 0.5, "末尾へ送られています (\(label))")
+            }
+        }
+    }
+
     func testヘッダーが縮んで内容が短くなると表示位置が新しい末尾に収まる() async {
         // 12 行 (528pt) + ヘッダー 400pt は表示範囲 (800pt) より長く、ヘッダーが 40pt になると短くなる。
         let controller = makeController(header: 400, count: 12)

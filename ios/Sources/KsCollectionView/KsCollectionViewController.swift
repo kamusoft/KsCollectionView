@@ -258,6 +258,9 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
                 reorderAwaitedItems = nil
             }
         }
+        // 末尾を表示しているかは、ヘッダーの高さを確定させる前の内容で判定する。縮んだ後の短い内容で判定すると、
+        // 末尾を見ていなくても、末尾への挿入で新しい末尾へ送ってしまう (core/ADR-0018)。
+        let wasAtContentBottom = isAtContentBottom
         let rootHeaderShrank = settleVisibleRootHeader(configuration.header)
         reorderAccessibilityGeneration &+= 1
         let previousLayout = self.configuration.layout
@@ -358,7 +361,8 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             rebuildingVisibleCellContentOnEqualItems: rebuildsVisibleCellContent,
             rebuildingSurvivingVisibleCellContent: observedValueChanged,
             regroupingSections: groupingDeclarationChanged || groupValueSourceChanged,
-            precedingPagingState: configuration.paging != nil ? previousPaging?.state : nil
+            precedingPagingState: configuration.paging != nil ? previousPaging?.state : nil,
+            wasAtContentBottom: wasAtContentBottom
         )
         // 上下の内側余白はルートのヘッダー / フッターの枠の中に入る。余白が変わったら、見えている枠を新しい余白で
         // 測り直させる。変わらない更新では作り直さない。
@@ -1006,7 +1010,8 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         rebuildingVisibleCellContentOnEqualItems: Bool = true,
         rebuildingSurvivingVisibleCellContent: Bool = false,
         regroupingSections: Bool = false,
-        precedingPagingState: KsPagingState? = nil
+        precedingPagingState: KsPagingState? = nil,
+        wasAtContentBottom: Bool = false
     ) {
         // 塊の件数は現在の layout と解決済みの列数から決まる (ios/ADR-0009)。件数が変われば
         // 塊の切れ目が列の途中に落ちるため、配列が同値でも組み直す。
@@ -1155,7 +1160,12 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         // 留める。留めないと、末尾への挿入は表示範囲の下へ足されて見えない。レイアウトは差分の適用の
         // 中で更新の後の表示位置を問い合わせるので、その間だけ留める端を渡す。
         compositionalLayout?.edgeToKeepAfterUpdate = animates
-            ? edgeToKeep(previous: currentIdentifiers, next: identifiers, precedingPagingState: precedingPagingState)
+            ? edgeToKeep(
+                previous: currentIdentifiers,
+                next: identifiers,
+                precedingPagingState: precedingPagingState,
+                wasAtContentBottom: wasAtContentBottom
+            )
             : nil
         defer { compositionalLayout?.edgeToKeepAfterUpdate = nil }
         // 取り直しの結果は差し替えと同時に先頭から表示する (core/ADR-0021)。アニメーションを切る差し替え
@@ -1203,7 +1213,8 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     private func edgeToKeep(
         previous: [KsItemIdentifier],
         next: [KsItemIdentifier],
-        precedingPagingState: KsPagingState?
+        precedingPagingState: KsPagingState?,
+        wasAtContentBottom: Bool
     ) -> KsContentEdge? {
         guard hasAppliedSnapshot, !next.isEmpty else { return nil }
         if showsTopOnReplacement(precedingPagingState: precedingPagingState) {
@@ -1212,15 +1223,11 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             }
             return .top
         }
-        let insets = collectionView.adjustedContentInset
-        let offset = collectionView.contentOffset.y
-        let top = -insets.top
-        let bottom = max(top, collectionView.contentSize.height + insets.bottom - collectionView.bounds.height)
         let previousIdentifiers = Set(previous)
-        if offset - top < 1, let first = next.first, !previousIdentifiers.contains(first) {
+        if isAtContentTop, let first = next.first, !previousIdentifiers.contains(first) {
             return .top
         }
-        if bottom - offset < 1, let last = next.last, !previousIdentifiers.contains(last) {
+        if wasAtContentBottom, let last = next.last, !previousIdentifiers.contains(last) {
             if let precedingPagingState, precedingPagingState != .endReached {
                 return nil
             }
@@ -1627,6 +1634,16 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // コンテンツの先頭を表示しているか (1pt 未満の差は一致とみなす)。
     private var isAtContentTop: Bool {
         collectionView.contentOffset.y + collectionView.adjustedContentInset.top < 1
+    }
+
+    // コンテンツの末尾を表示しているか (1pt 未満の差は一致とみなす)。
+    private var isAtContentBottom: Bool {
+        let insets = collectionView.adjustedContentInset
+        let bottom = max(
+            -insets.top,
+            collectionView.contentSize.height + insets.bottom - collectionView.bounds.height
+        )
+        return bottom - collectionView.contentOffset.y < 1
     }
 
     // ルートのヘッダーの枠の高さ。ヘッダーの宣言が無ければ、余白の分の空白だけが置かれていても nil を返す。
