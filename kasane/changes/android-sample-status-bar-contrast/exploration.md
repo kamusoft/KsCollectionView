@@ -29,7 +29,7 @@ Android の Sample で、ライトの表示のときに、画面の上端の時�
 - Sample の起動時に画面を端まで広げる指定 (`enableEdgeToEdge`) を明示し、上端のアイコンの明暗を Sample の外観 (ライト / ダーク / システム) に合わせる。上端の色は指定しない (`2026-09-26-sample-dark-mode-toggle` の「OS の部品を塗り替えない」方針に沿う)
 - 直した後に README の 6 枚 (Android 3 枚・iOS 3 枚) を撮り直す。端末は前回と同じ組 (iPhone 17・iOS 27.0 と、Pixel 8 定義・Android 16)。iOS はメニューからたどって開く
 - 見た目の正は、承認済みのモック `kasane/backlog-runs/backlog-20261226/artifacts/android-sample-status-bar-contrast/`
-- 自律決定 (ksn-autopilot、根拠: 優先順の 1・委任状の「対象」の行): `MainActivity.onCreate` で `enableEdgeToEdge()` を引数なしで呼ぶ。Android 10〜14 では、下端のナビゲーションバーも黒の帯から下地が透ける形に変わる (画面を端まで広げる指定に含まれる変化として受け入れる)
+- 自律決定 (ksn-autopilot、根拠: 優先順の 1・委任状の「対象」の行): `MainActivity.onCreate` で `enableEdgeToEdge()` を引数なしで呼ぶ。Android 10〜14 では、下端のナビゲーションバーも黒の帯から、OS が外観に合わせた幕を敷く形に変わる (画面を端まで広げる指定に含まれる変化として受け入れる)
 - 自律決定 (ksn-autopilot、根拠: 優先順の 2・`kasane/handbook/cross/test-execution.md`): アイコンの明暗は、既存の `SampleAppearanceReflectionTest` の起動のテストに足して確かめる。上端の見え方はエミュレータの画像で確かめる
 - 蒸留時に反映: handbook・`kasane/handbook/cross/user-docs-writing.md` — 節「今の 6 枚の、揃っていない点」を消す (2 点とも解消した)。「撮り方」に、撮り直し (2026-12-26) も iPhone 17 (iOS 27.0) と Pixel 8 の定義 (Android 16) で撮ったことと、iOS はメニューからたどる操作をコミットしない一時的な UI テストで行い、その画面を `simctl io` で撮ったことを足す。記録の指し先に、この change の `evidence/verification-and-screenshots.md` を足す
 
