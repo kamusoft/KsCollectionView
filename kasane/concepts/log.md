@@ -77,3 +77,6 @@
 
 ## 2026-10-24
 - distilled: android-disappearing-items-drawn-outside-bounds (ADR: なし (単発のバグ修正で、見えている項目の見え方を変えない可逆な直し。選別基準外) / concepts: android/architecture/compose-wrapper.md の「配置の変化は `animateItem` で見せ、高さの補間中は止める」に、消えていく項目を Compose が自分の切り取りの外で描くためグリッドに同じ縦の切り取りを掛けていること (横は 30dp 広げ、四辺を切る案は左右の影が切れるため採らなかった) の段落を、してはいけないことに縦の切り取りを外さない・`clipToBounds` に置き換えない 1 行を足した。小差分で timestamp は据え置き。散文 10885 字で分割検討の目安を超過 (追記は既存の節の続きのため分割しない) / handbook: cross/test-execution.md の「Robolectric の描画限界」に、ソフトウェアの Canvas の読み方は `drawLayer` で直接描く層を描かないので `PixelCopy` とハードウェア描画で読むこと、配置の層は読めることの段落を足した (オーナー承認。既存のテスト 9 件の空振りは無いことを別のセッションで確かめた)。timestamp は据え置き / lessons: inbox の fix-motion-defects-with-numeric-ab-on-device を count 4 に、昇格なし / deviation: 蒸留送り 1 件 (反映済み)・補完 1 件 (テストの画素の読み方))
+
+## 2026-12-26
+- distilled: android-sample-status-bar-contrast (ADR: なし (Sample の起動の 1 か所の可逆な直し。選別基準外) / handbook: cross/user-docs-writing.md の「スクリーンショット」から、解消した「今の 6 枚の、揃っていない点」の節を消し、「撮り方」に 2 回目の撮影も同じ端末の組だったことと iOS でメニューをたどった方法を、「保存する前と後に確かめること」に記録の表を足した。timestamp は据え置き (スクリーンショットの節だけの改訂) / concepts: 変更なし (ライブラリの本体は上端の表示に触れていない) / lessons: 捕捉なし、昇格なし / deviation: 無し (S 級))
