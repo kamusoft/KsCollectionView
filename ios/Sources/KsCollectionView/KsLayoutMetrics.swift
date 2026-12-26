@@ -14,7 +14,9 @@ internal enum KsLayoutMetrics {
             return containerSize.height > containerSize.width ? max(1, portrait) : max(1, landscape)
         case let .adaptive(minItemWidth):
             let availableWidth = max(0, containerSize.width - horizontalPadding)
-            let count = Int((availableWidth + columnSpacing) / (minItemWidth + columnSpacing))
+            // 1 ポイントに満たない幅のまま割ると、列数が整数に収まらない大きさになり得る。
+            let minWidth = max(1, minItemWidth)
+            let count = Int((availableWidth + columnSpacing) / (minWidth + columnSpacing))
             return max(1, count)
         }
     }

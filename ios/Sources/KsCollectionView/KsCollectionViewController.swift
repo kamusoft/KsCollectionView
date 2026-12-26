@@ -1326,14 +1326,13 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         }
     }
 
-    // layout 値の間隔の負の値は不正入力 (core/ADR-0011)。検知したら知らせ、0 として表示を続ける。
+    // layout 値の誤った間隔・列数・項目の最小幅は不正入力 (core/ADR-0011)。検知したら知らせ、
+    // 表示を続けられる値に置き換える。
     private static func validatedLayout(_ layout: KsCollectionLayout) -> KsCollectionLayout {
-        let names = layout.negativeSpacingNames
-        guard !names.isEmpty else { return layout }
-        KsInvalidInput.report(
-            "layout 値の \(names.joined(separator: ", ")) に負の値が指定されました。0 として表示します"
-        )
-        return layout.clampingNegativeSpacings()
+        let messages = layout.invalidValueMessages
+        guard !messages.isEmpty else { return layout }
+        messages.forEach { KsInvalidInput.report($0) }
+        return layout.replacingInvalidValues()
     }
 
     // 現在の layout と解決済みの列数から決まる、1 つの塊に載せる件数。

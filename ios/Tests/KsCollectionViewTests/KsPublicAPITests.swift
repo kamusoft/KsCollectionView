@@ -292,24 +292,60 @@ final class KsPublicAPITests: XCTestCase {
         }
     }
 
-    func test負の間隔を不正入力として名前を挙げ0に置き換えられる() {
-        let layout = KsCollectionLayout.grid(
-            columns: .fixed(2),
-            rowSpacing: 4,
-            columnSpacing: -2,
-            groupSpacing: -10,
-            headerItemSpacing: 6
-        )
-        XCTAssertEqual(layout.negativeSpacingNames, ["columnSpacing", "groupSpacing"])
+    func test誤った間隔を不正入力として名前を挙げ0に置き換えられる() {
+        for invalid in [-2, .nan, .infinity, -.infinity] as [Double] {
+            let layout = KsCollectionLayout.grid(
+                columns: .fixed(2),
+                rowSpacing: 4,
+                columnSpacing: invalid,
+                groupSpacing: invalid,
+                headerItemSpacing: 6
+            )
+            XCTAssertEqual(layout.invalidValueMessages.count, 1)
+            XCTAssertTrue(
+                layout.invalidValueMessages.first?.contains(" columnSpacing, groupSpacing ") ?? false,
+                "誤った間隔の名前が違います (\(layout.invalidValueMessages))"
+            )
+            XCTAssertEqual(
+                layout.replacingInvalidValues(),
+                .grid(columns: .fixed(2), rowSpacing: 4, headerItemSpacing: 6)
+            )
+        }
+    }
 
-        let clamped = layout.clampingNegativeSpacings()
-        XCTAssertEqual(clamped.rowSpacing, 4)
-        XCTAssertEqual(clamped.columnSpacing, 0)
-        XCTAssertEqual(clamped.groupSpacing, 0)
-        XCTAssertEqual(clamped.headerItemSpacing, 6)
-        XCTAssertEqual(clamped.kind, layout.kind)
-        XCTAssertTrue(clamped.negativeSpacingNames.isEmpty)
-        XCTAssertTrue(KsCollectionLayout.list(rowSpacing: 8).negativeSpacingNames.isEmpty)
+    func test誤った列数と最小幅を不正入力として1に置き換えられる() {
+        let replacements: [(KsGridColumns, KsGridColumns)] = [
+            (.fixed(0), .fixed(1)),
+            (.fixed(-1), .fixed(1)),
+            (.fixed(portrait: 0, landscape: 4), .fixed(portrait: 1, landscape: 4)),
+            (.fixed(portrait: 2, landscape: -1), .fixed(portrait: 2, landscape: 1)),
+            (.adaptive(minItemWidth: 0), .adaptive(minItemWidth: 1)),
+            (.adaptive(minItemWidth: -120), .adaptive(minItemWidth: 1)),
+            (.adaptive(minItemWidth: .nan), .adaptive(minItemWidth: 1)),
+            (.adaptive(minItemWidth: -.infinity), .adaptive(minItemWidth: 1)),
+        ]
+        for (invalid, replaced) in replacements {
+            let layout = KsCollectionLayout.grid(columns: invalid, rowSpacing: 4)
+            XCTAssertEqual(layout.invalidValueMessages.count, 1, "\(invalid) を不正入力として扱っていません")
+            XCTAssertEqual(layout.replacingInvalidValues(), .grid(columns: replaced, rowSpacing: 4))
+        }
+    }
+
+    func test正しいlayout値は不正入力として扱わず置き換えない() {
+        let layouts: [KsCollectionLayout] = [
+            .list,
+            .list(rowSpacing: 8, groupSpacing: 0, headerItemSpacing: 0.5),
+            .grid(columns: .fixed(1)),
+            .grid(columns: .fixed(portrait: 2, landscape: 4), rowSpacing: 8, columnSpacing: 8),
+            .grid(columns: .adaptive(minItemWidth: 0.5)),
+            .grid(columns: .adaptive(minItemWidth: 120), columnSpacing: 8),
+            // どの幅の一覧でも 1 列に決まる。
+            .grid(columns: .adaptive(minItemWidth: .infinity)),
+        ]
+        for layout in layouts {
+            XCTAssertTrue(layout.invalidValueMessages.isEmpty, "正しい値を不正入力として扱っています (\(layout.invalidValueMessages))")
+            XCTAssertEqual(layout.replacingInvalidValues(), layout)
+        }
     }
 
     // MARK: - ページング
