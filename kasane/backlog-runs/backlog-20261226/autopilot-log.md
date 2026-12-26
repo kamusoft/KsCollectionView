@@ -111,3 +111,11 @@
 - 2026-12-27 platform-placement-parity-check [観測] 命令の途中の更新の扱いで、原因でなく判定の条件を直し続け、別の条件の指摘が 3 周続いた。原因 (ずらした後に行が実測されてもう一度動く) を直すと収まった — 根拠: — / 覆すコスト: — / 記録: review-004.md〜review-007.md
 - 2026-12-27 platform-placement-parity-check [点検] 所要 229 分 (最長のワーカー: 命令のスクロールの実装 22 分)。review-007.md は APPROVED、verify-002.md は VALID (先頭 317b85f) — 根拠: — / 覆すコスト: — / 記録: —
 - 2026-12-27 platform-placement-parity-check [点検] 統合確認 OK 8f126c8 (4 系統の合計 9 分 49 秒 / 上限 10 分。件数は順に 642/48/547/164、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 platform-placement-parity-check [起動] 蒸留担当 — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 platform-placement-parity-check [決定] core/ADR-0040 (利用者の中身が置き場より狭いとき、ヘッダー・フッター・グループの見出し・画像の代わりの表示も、項目と同じく中央に置く) を起票し、自動承認した (オーナー未確認の印を footer に付けた)。ios/ADR-0007 をほかの置き場へ広げるもので、accepted の ADR の改訂は無い — 根拠: 委任状の「自動承認」とオーナーの決定 / 覆すコスト: 高 (ADR) / 記録: kasane/decisions/core/ の 0040
+- 2026-12-27 platform-placement-parity-check [点検] 蒸留 OK 4f8cbd8 (concepts 8 枚を更新)。証跡の画像 6 件は config の `archive-media: delete` で作業ツリーから消えた (コミット 933967c から取り出せる) — 根拠: — / 覆すコスト: — / 記録: archive
+- 2026-12-27 platform-placement-parity-check [発見] 訂正: 上の [発見] のうち「末尾へ追加すると新しい末尾の手前で止まる (例 43pt)」は、担当の報告にだけあり、change の記録に測定が見つからない (蒸留担当の確認)。起票するなら再現の確認から要る。76pt の件は review-004.md に測定がある — 根拠: — / 覆すコスト: — / 記録: この行
+- 2026-12-27 platform-placement-parity-check [見送り] ADR にしなかった決定: iOS の命令を自前で進める条件 (design.md Decision 1) と、収まらない項目を先頭に合わせる決定 (Decision 2)。選別基準に当たらず、concepts に書いた — 根拠: 蒸留担当の判断 / 覆すコスト: 低 / 記録: archive の design.md
+- 2026-12-27 platform-placement-parity-check [見送り] 概念の分割 (提案): `ios/architecture/collection-engine.md` (散文 約 18,600 字) と `android/architecture/compose-wrapper.md` (約 11,400 字)。前者は「表示位置の控えと復元」とスクロールの命令の節を別の文書に出す案がある — 根拠: 蒸留担当の提案 / 覆すコスト: 低 / 記録: —
+- 2026-12-27 platform-placement-parity-check [観測] 昇格待ちの教訓: `measure-the-reported-appearance-not-a-proxy` が 3 回に達した (昇格にはオーナーの承認が要る) — 根拠: ksn-lesson の閾値 / 覆すコスト: — / 記録: kasane/lessons/inbox/
+- 2026-12-27 platform-placement-parity-check [点検] 8f126c8 の統合確認の時間 (9 分 49 秒) は、同じ機械で別のプロジェクトのテストが重なっていた。担当の測定は 8 分 8 秒。受け入れ検証で測り直す — 根拠: — / 覆すコスト: — / 記録: —
