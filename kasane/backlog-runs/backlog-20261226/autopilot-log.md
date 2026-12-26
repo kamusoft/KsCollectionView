@@ -17,3 +17,4 @@
 - 2026-12-26 android-sample-status-bar-contrast [決定] 承認済みモックと実物のライト・ダークを照合し、配置と色が一致したとして自動照合を記録した (オーナー未確認)。残る差は、ライトのアイコンがモックのほぼ黒に対して濃い灰 (#616163) になること。Android 16 が描く色で、アプリからは指定できない — 根拠: 委任状の「自動承認」・承認済みモック / 覆すコスト: 低 (1 change の中で閉じる) / 記録: evidence/verification-and-screenshots.md・evidence/sample-list-light-after.png・同 -dark-after.png
 - 2026-12-26 android-sample-status-bar-contrast [決定] README の 6 枚を差し替えた。担当・レビュアー・メインがそれぞれ 1 枚ずつ開き、個人を特定する情報と外から取得した画像が写っていないことを確かめた。採否はオーナーが見る — 根拠: 優先順の 1 / 覆すコスト: 低 (画像の差し替え) / 記録: assets/ の 6 枚・evidence/verification-and-screenshots.md
 - 2026-12-26 android-sample-status-bar-contrast [点検] 所要 24 分 (最長のワーカー: status bar 修正の独立レビュー 3 分)。review-001.md は APPROVED (統合確認の成功が条件)、verify は対象外 (S 級) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-26 android-sample-status-bar-contrast [点検] 統合確認 OK 8665b75 (4 系統の合計 7 分 30 秒 / 上限 10 分。iOS 本体 567・iOS Sample 48・Android 本体 518・Android Sample 164 件、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —

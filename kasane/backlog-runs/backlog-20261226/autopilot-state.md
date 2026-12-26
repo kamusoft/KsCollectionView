@@ -7,6 +7,6 @@
 | ios-root-header-height-not-remeasured | 担当中 | `autopilot/backlog-20261226--ios-root-header-height-not-remeasured` | — | |
 | ios-adaptive-color-settings-before-ios-18 | 保留 | `autopilot/backlog-20261226--ios-adaptive-color-settings-before-ios-18` | — | 利用者の使い方 (SwiftUI の画面に置いた一覧) では iOS 17.5 でも再現しない。落ちるテスト 1 件はテストの置き方が原因。推奨は、テストの置き方だけを直す案 A |
 | ios-invalid-input-handling-gaps | 未着手 | — | — | |
-| android-sample-status-bar-contrast | 統合確認中 | `autopilot/backlog-20261226--android-sample-status-bar-contrast` | — | Sample が上端のアイコンの明暗を指定しておらず、Android 15 以降で明るい下地に白い時刻と電池が載っていた。起動時に `enableEdgeToEdge()` を呼び、明暗を Sample の外観に合わせた。README の 6 枚も撮り直した |
+| android-sample-status-bar-contrast | 蒸留待ち | `autopilot/backlog-20261226--android-sample-status-bar-contrast` | `8665b75` | Sample が上端のアイコンの明暗を指定しておらず、Android 15 以降で明るい下地に白い時刻と電池が載っていた。起動時に `enableEdgeToEdge()` を呼び、明暗を Sample の外観に合わせた。README の 6 枚も撮り直した |
 | no-item-placeholder-overlaps-tall-header | 未着手 | — | — | ios-root-header-height-not-remeasured の完了を待つ (委任状) |
 | platform-placement-parity-check | 未着手 | — | — | |
