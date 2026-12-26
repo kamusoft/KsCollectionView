@@ -224,6 +224,36 @@ final class KsRootSupplementaryHeightTests: XCTestCase {
         }
     }
 
+    func test末尾にいればヘッダーが縮んで収まり両端に項目が入っても末尾に留まる() async {
+        // 16 行 (704pt) は、ヘッダーが 140pt なら表示範囲 (800pt) より長く、40pt なら収まる。縮んだ後の内容で
+        // 判定すると先頭にもいることになり、先頭への挿入が先に当たって先頭を表示してしまう。
+        let cases: [(label: String, ids: [Int])] = [
+            ("先頭と末尾の両方に足す", Array(1000..<1005) + Array(0..<60)),
+            ("全部を差し替える", Array(1000..<1060)),
+        ]
+        for (label, ids) in cases {
+            let controller = makeController(header: 140, count: 16)
+            let window = Support.show(controller, size: Self.size)
+            defer { window.isHidden = true }
+            await Support.waitForItems(16, in: controller)
+            Support.scroll(controller, to: 44)
+            await Support.settleLayout(controller)
+            XCTAssertEqual(Support.bottomOffset(in: controller), 44, accuracy: 0.5, "元の位置が末尾ではありません (\(label))")
+
+            var configuration = makeConfiguration(header: 40)
+            configuration.items = ids.map { KsPagingRow(id: $0) }
+            controller.update(configuration: configuration)
+            await Support.waitForItems(ids.count, in: controller)
+            await Support.settleLayout(controller)
+            XCTAssertEqual(
+                controller.collectionView.contentOffset.y,
+                Support.bottomOffset(in: controller),
+                accuracy: 0.5,
+                "末尾に留まっていません (\(label))"
+            )
+        }
+    }
+
     func testヘッダーが縮んで内容が短くなると表示位置が新しい末尾に収まる() async {
         // 12 行 (528pt) + ヘッダー 400pt は表示範囲 (800pt) より長く、ヘッダーが 40pt になると短くなる。
         let controller = makeController(header: 400, count: 12)

@@ -258,8 +258,10 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
                 reorderAwaitedItems = nil
             }
         }
-        // 末尾を表示しているかは、ヘッダーの高さを確定させる前の内容で判定する。縮んだ後の短い内容で判定すると、
-        // 末尾を見ていなくても、末尾への挿入で新しい末尾へ送ってしまう (core/ADR-0018)。
+        // 先頭・末尾を表示しているかは、ヘッダーの高さを確定させる前の内容で判定する。縮んだ後の短い内容で判定すると、
+        // 末尾を見ていなくても末尾への挿入で新しい末尾へ送り、末尾だけを見ていても先頭への挿入で先頭へ送ってしまう
+        // (core/ADR-0018)。
+        let wasAtContentTop = isAtContentTop
         let wasAtContentBottom = isAtContentBottom
         let rootHeaderShrank = settleVisibleRootHeader(configuration.header, wasAtContentBottom: wasAtContentBottom)
         reorderAccessibilityGeneration &+= 1
@@ -362,6 +364,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             rebuildingSurvivingVisibleCellContent: observedValueChanged,
             regroupingSections: groupingDeclarationChanged || groupValueSourceChanged,
             precedingPagingState: configuration.paging != nil ? previousPaging?.state : nil,
+            wasAtContentTop: wasAtContentTop,
             wasAtContentBottom: wasAtContentBottom
         )
         // 上下の内側余白はルートのヘッダー / フッターの枠の中に入る。余白が変わったら、見えている枠を新しい余白で
@@ -1022,6 +1025,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         rebuildingSurvivingVisibleCellContent: Bool = false,
         regroupingSections: Bool = false,
         precedingPagingState: KsPagingState? = nil,
+        wasAtContentTop: Bool = false,
         wasAtContentBottom: Bool = false
     ) {
         // 塊の件数は現在の layout と解決済みの列数から決まる (ios/ADR-0009)。件数が変われば
@@ -1175,6 +1179,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
                 previous: currentIdentifiers,
                 next: identifiers,
                 precedingPagingState: precedingPagingState,
+                wasAtContentTop: wasAtContentTop,
                 wasAtContentBottom: wasAtContentBottom
             )
             : nil
@@ -1225,6 +1230,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         previous: [KsItemIdentifier],
         next: [KsItemIdentifier],
         precedingPagingState: KsPagingState?,
+        wasAtContentTop: Bool,
         wasAtContentBottom: Bool
     ) -> KsContentEdge? {
         guard hasAppliedSnapshot, !next.isEmpty else { return nil }
@@ -1235,7 +1241,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             return .top
         }
         let previousIdentifiers = Set(previous)
-        if isAtContentTop, let first = next.first, !previousIdentifiers.contains(first) {
+        if wasAtContentTop, let first = next.first, !previousIdentifiers.contains(first) {
             return .top
         }
         if wasAtContentBottom, let last = next.last, !previousIdentifiers.contains(last) {
