@@ -550,18 +550,28 @@ final class KsEmptyDisplayTests: XCTestCase {
         return content.convert(content.bounds, to: controller.collectionView)
     }
 
-    // 描画中の位置を、期待する位置に着いて落ち着くまで (期限 5 秒) 記録する。着かなければ失敗させる。
+    // 描画中の位置を、期待する位置に着いて落ち着くまで (期限 5 秒) 記録する。着かないか、途中で位置を取れなくなれば失敗させる。
+    // 初めから期待する位置にある場合も、差分の適用と位置合わせの動き (約 0.3 秒) が終わるまでは見続ける。
     private func recordPositions(
         until expected: CGFloat,
         line: UInt = #line,
         _ position: () -> CGFloat?
     ) async -> [CGFloat] {
         var positions: [CGFloat] = []
-        let deadline = ContinuousClock.now + .seconds(5)
-        while ContinuousClock.now < deadline {
-            if let value = position() { positions.append(value) }
+        let start = ContinuousClock.now
+        while ContinuousClock.now < start + .seconds(5) {
+            guard let value = position() else {
+                // 更新が画面に反映されるまでは、描画中の位置が無い。
+                if positions.isEmpty {
+                    try? await Task.sleep(for: .milliseconds(10))
+                    continue
+                }
+                XCTFail("位置を取れません: \(positions)", line: line)
+                return positions
+            }
+            positions.append(value)
             let settled = positions.suffix(10)
-            if settled.count == 10, settled.allSatisfy({ abs($0 - expected) < 0.5 }) { return positions }
+            if ContinuousClock.now >= start + .milliseconds(400), settled.count == 10, settled.allSatisfy({ abs($0 - expected) < 0.5 }) { return positions }
             try? await Task.sleep(for: .milliseconds(10))
         }
         XCTFail("期待する位置 \(expected) に着きません: \(positions.suffix(10))", line: line)

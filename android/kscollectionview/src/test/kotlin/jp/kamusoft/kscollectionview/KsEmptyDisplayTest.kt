@@ -443,6 +443,29 @@ internal class KsEmptyDisplayTest {
         assertNear(displayTop + rowHeight * firstVisible, composeTestRule.topOfTag("item-$firstVisible"), "項目の位置")
     }
 
+    /** 先頭を表示している一覧に、収まらない高さの 0 件の表示が現れても、先頭から見える。続けて項目が届いても先頭のまま。 */
+    @Test
+    fun tallDisplayAppearsFromTop() {
+        for (header in listOf(null, 100.dp)) {
+            for (footer in listOf(false, true)) {
+                val label = "ヘッダー $header / フッター $footer"
+                val screen = Screen(state = KsPagingState.Idle, header = header, hasFooter = footer, displayHeight = 800.dp)
+                setContent(screen)
+                composeTestRule.runOnUiThread { screen.vm.state = KsPagingState.Appending }
+                composeTestRule.waitForIdle()
+                val top = header ?: 0.dp
+                assertNear(top, composeTestRule.topOfTag("display"), label)
+                composeTestRule.runOnUiThread {
+                    screen.vm.items = testItems(50)
+                    screen.vm.state = KsPagingState.Idle
+                }
+                composeTestRule.waitForIdle()
+                assertNear(top, composeTestRule.topOfTag("item-0"), "$label: 項目の到着")
+                clearContent()
+            }
+        }
+    }
+
     /** 先頭に見えているのが高いフッターでも、0 件の表示の出し入れと項目の到着で、中身の中の位置が変わらない。 */
     @Test
     fun positionIsKeptWhenFooterIsFirstVisible() {

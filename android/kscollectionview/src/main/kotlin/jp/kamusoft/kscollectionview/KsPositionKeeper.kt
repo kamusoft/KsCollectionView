@@ -96,6 +96,10 @@ internal class KsPositionKeeper<Item> {
                 if (previousPlan.hasEmptyDisplay != plan.hasEmptyDisplay || swapsAboveFooter) {
                     state.requestScrollToItem(plan.leadingCount, belowHeader)
                 }
+            } else if (!state.canScrollBackward && previousPlan?.hasEmptyDisplay == false && plan.hasEmptyDisplay) {
+                // 先頭を表示中に現れたときは、先頭のままにする。ヘッダーが無いと、先頭に見えていたフッターの枠
+                // (宣言が無くても高さ 0 で置く) が保たれて、収まらない高さの表示の始まりが上に隠れる。
+                state.requestScrollToItem(0)
             }
             return
         }
