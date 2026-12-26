@@ -41,3 +41,9 @@
 - 2026-12-26 ios-root-header-height-not-remeasured [点検] 所要 173 分 (最長のワーカー: 4 回目の独立レビュー 21 分)。review-006.md は APPROVED (先頭 514c4d5)、verify は対象外 (S 級) — 根拠: — / 覆すコスト: — / 記録: —
 - 2026-12-26 ios-root-header-height-not-remeasured [点検] 統合確認 OK 82a63b3 (4 系統の合計 7 分 18 秒 / 上限 10 分。件数は順に 584/48/518/164、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
 - 2026-12-26 ios-invalid-input-handling-gaps [起動] 項目の担当 (レーン 1) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-26 ios-root-header-height-not-remeasured [起動] 蒸留担当 — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-26 ios-root-header-height-not-remeasured [点検] 蒸留 OK edb2827 (concepts 3 枚を更新、ADR なし)。証跡の画像 3 件は config の `archive-media: delete` で作業ツリーから消えた (コミット 82a63b3 から取り出せる) — 根拠: — / 覆すコスト: — / 記録: archive
+- 2026-12-26 ios-root-header-height-not-remeasured [見送り] `scrollToStart(animated: true)` が手前で止まる件は concepts に書いていない。platform-placement-parity-check で直さずに終わるなら、`ios/architecture/collection-engine.md` の「分かっている限界」に足す — 根拠: 蒸留担当の判断 / 覆すコスト: 低 / 記録: この行
+- 2026-12-26 ios-root-header-height-not-remeasured [見送り] `ios/architecture/collection-engine.md` の分割 (提案)。散文が約 16,500 字で、検討の目安の 10,000 字を超えている (この変更の前から約 15,200 字)。分けるなら「ルートのヘッダー / フッターと表示位置」を独立させる — 根拠: 蒸留担当の提案 / 覆すコスト: 低 / 記録: —
+- 2026-12-26 ios-root-header-height-not-remeasured [見送り] 利用者向け Skill の追従の候補: `skills/{en,ja}/kscollectionview-ios/references/layout.md` の、全体のヘッダーとフッターの節に、表示中の高さの変化に追従することが書かれていない (誤りではない) — 根拠: CLAUDE.md (追従はオーナーが頼んだときだけ) / 覆すコスト: 低 / 記録: —
+- 2026-12-26 ios-root-header-height-not-remeasured [関連] KsAppKMP と色しらべの iOS にあるヘッダー / フッターの高さの回避策 (`.id(headerFooterShape)` など) は、この修正を含む版で外せる見込み (外せることは確かめていない) — 根拠: — / 覆すコスト: — / 記録: archive の exploration.md
