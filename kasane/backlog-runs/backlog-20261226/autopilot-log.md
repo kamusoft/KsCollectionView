@@ -47,3 +47,14 @@
 - 2026-12-26 ios-root-header-height-not-remeasured [見送り] `ios/architecture/collection-engine.md` の分割 (提案)。散文が約 16,500 字で、検討の目安の 10,000 字を超えている (この変更の前から約 15,200 字)。分けるなら「ルートのヘッダー / フッターと表示位置」を独立させる — 根拠: 蒸留担当の提案 / 覆すコスト: 低 / 記録: —
 - 2026-12-26 ios-root-header-height-not-remeasured [見送り] 利用者向け Skill の追従の候補: `skills/{en,ja}/kscollectionview-ios/references/layout.md` の、全体のヘッダーとフッターの節に、表示中の高さの変化に追従することが書かれていない (誤りではない) — 根拠: CLAUDE.md (追従はオーナーが頼んだときだけ) / 覆すコスト: 低 / 記録: —
 - 2026-12-26 ios-root-header-height-not-remeasured [関連] KsAppKMP と色しらべの iOS にあるヘッダー / フッターの高さの回避策 (`.id(headerFooterShape)` など) は、この修正を含む版で外せる見込み (外せることは確かめていない) — 根拠: — / 覆すコスト: — / 記録: archive の exploration.md
+- 2026-12-26 ios-invalid-input-handling-gaps [決定] 誤った値は、列数を 1、最小の幅を 1 ポイント、間隔を 0 に置き換える。向き別の列数は誤った側だけを直す。最小の幅 -8・列の間隔 0 は、修正前の 1 列から 1 ポイント幅の列に変わる (Android と同じ) — 根拠: 優先順の 1・2 / 覆すコスト: 低 / 記録: exploration.md
+- 2026-12-26 ios-invalid-input-handling-gaps [決定] 無限大の最小の幅は不正入力にせず、今と同じ 1 列で出す — 根拠: 優先順の 2・4 (Android と今の表示) / 覆すコスト: 低 / 記録: exploration.md
+- 2026-12-26 ios-invalid-input-handling-gaps [決定] 0 より大きく 1 ポイントに満たない最小の幅は、警告も停止もせず 1 ポイントとして計算する — 根拠: 優先順の 2 (Android の 1 dp の下限) / 覆すコスト: 低 / 記録: exploration.md
+- 2026-12-26 ios-invalid-input-handling-gaps [決定] 二重登録の警告は不正入力の窓口から出す。キーの名前を入れ、描き直しのたびには繰り返さない。ログの category は `template` から `input` に変わる — 根拠: 優先順の 1 / 覆すコスト: 低 / 記録: exploration.md
+- 2026-12-26 ios-invalid-input-handling-gaps [決定] 二重登録で止まる時点は、`KsCollectionView` の値を作るとき (画面の描き直しのたび) — 根拠: 優先順の 4 / 覆すコスト: 低 / 記録: exploration.md
+- 2026-12-26 ios-invalid-input-handling-gaps [決定] 公開の説明コメント (layout 値・列数・`KsTemplate`) に、正しい値の範囲と誤ったときの動きを書いた — 根拠: 優先順の 4 / 覆すコスト: 低 / 記録: exploration.md
+- 2026-12-26 ios-invalid-input-handling-gaps [決定] 内側の余白 (`contentPadding`) と、有限だが極端に大きい値は対象にしない — 根拠: 優先順の 1 / 覆すコスト: 低 / 記録: exploration.md
+- 2026-12-26 ios-invalid-input-handling-gaps [決定] スクロール性能の体感ゲートには当てない。検査は構成が届いたときだけ走り、レイアウトの計算に足したのは下限の比較 1 回 — 根拠: 優先順の 2 / 覆すコスト: 低 / 記録: exploration.md
+- 2026-12-26 ios-invalid-input-handling-gaps [発見] Android で `KsColumns.Adaptive(Dp.Unspecified)` (NaN の最小の幅) を渡すと、リリースと同じ扱いにしても `IllegalArgumentException` で落ちる。`KsLayout.kt` の検査が NaN を通すため (一時的な Robolectric のテストで 1 回再現) — 根拠: — / 覆すコスト: — / 記録: この行
+- 2026-12-26 ios-invalid-input-handling-gaps [見送り] 利用者向け Skill の追従が要る点: `skills/{en,ja}/kscollectionview-ios/references/basics.md` の不正入力の表 (二重登録・負の間隔・列数の行、`minItemWidth` の段落、「この動きと違う 2 つの行」の文)。取り込むと記述が実際の動きと合わなくなる — 根拠: CLAUDE.md (追従はオーナーが頼んだときだけ) / 覆すコスト: 低 / 記録: —
+- 2026-12-26 ios-invalid-input-handling-gaps [点検] 所要 17 分 (最長のワーカー: iOS 不正入力の独立レビュー 2 分)。review-001.md・review-002.md とも APPROVED (先頭 f6cea36)、verify は対象外 (S 級) — 根拠: — / 覆すコスト: — / 記録: —
