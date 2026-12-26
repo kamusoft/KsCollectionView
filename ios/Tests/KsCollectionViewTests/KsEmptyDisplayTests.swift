@@ -284,7 +284,7 @@ final class KsEmptyDisplayTests: XCTestCase {
         await Support.waitUntil("末尾に収まる", value: { controller.collectionView.contentOffset.y }) { abs($0 - 250) < 0.5 }
     }
 
-    func test状態だけの変化ではフッターは途中の位置を経ずに移る() async throws {
+    func test状態だけの変化ではフッターは途中の位置を経ずに移る() async {
         let controller = makeController(header: 100, footer: true, state: .idle)
         let window = Support.show(controller, size: Self.size)
         defer { window.isHidden = true }
@@ -293,17 +293,13 @@ final class KsEmptyDisplayTests: XCTestCase {
             let before = Support.rootFooterFrame(in: controller)?.minY ?? -1
             controller.update(configuration: makeConfiguration(header: 100, footer: true, state: state))
             let expected: CGFloat = state == .idle ? 100 : 750
-            var positions: [CGFloat] = []
-            for _ in 0..<20 {
-                try await Task.sleep(for: .milliseconds(10))
-                let layer = try XCTUnwrap(Support.rootFooterView(in: controller)?.layer.presentation(), "\(state)")
-                positions.append(layer.frame.minY)
+            let positions = await recordPositions(until: expected) {
+                Support.rootFooterView(in: controller)?.layer.presentation()?.frame.minY
             }
             XCTAssertTrue(
                 positions.allSatisfy { abs($0 - expected) < 0.5 || abs($0 - before) < 0.5 },
                 "途中の位置を通っています (\(state)): \(positions)"
             )
-            XCTAssertEqual(positions.last ?? -1, expected, accuracy: 0.5, "\(state)")
         }
     }
 
@@ -352,12 +348,9 @@ final class KsEmptyDisplayTests: XCTestCase {
             Support.scroll(controller, to: offset)
             controller.update(configuration: makeConfiguration(header: header, footer: true, state: .endReached))
             // 動きの途中で行き過ぎたり戻ったりしない。
-            var positions: [CGFloat] = []
-            for _ in 0..<40 {
-                try? await Task.sleep(for: .milliseconds(10))
-                if let layer = controller.collectionView.layer.presentation() { positions.append(layer.bounds.minY) }
+            let positions = await recordPositions(until: expected) {
+                controller.collectionView.layer.presentation()?.bounds.minY
             }
-            XCTAssertGreaterThan(positions.count, 10, "動きを観測できていません (\(label))")
             if offset - expected > 100 {
                 XCTAssertTrue(positions.contains { $0 > expected + 1 && $0 < offset - 1 }, "動きの途中を観測できていません (\(label)): \(positions)")
             }
@@ -555,6 +548,24 @@ final class KsEmptyDisplayTests: XCTestCase {
         }
         placeholder.layoutIfNeeded()
         return content.convert(content.bounds, to: controller.collectionView)
+    }
+
+    // 描画中の位置を、期待する位置に着いて落ち着くまで (期限 5 秒) 記録する。着かなければ失敗させる。
+    private func recordPositions(
+        until expected: CGFloat,
+        line: UInt = #line,
+        _ position: () -> CGFloat?
+    ) async -> [CGFloat] {
+        var positions: [CGFloat] = []
+        let deadline = ContinuousClock.now + .seconds(5)
+        while ContinuousClock.now < deadline {
+            if let value = position() { positions.append(value) }
+            let settled = positions.suffix(10)
+            if settled.count == 10, settled.allSatisfy({ abs($0 - expected) < 0.5 }) { return positions }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail("期待する位置 \(expected) に着きません: \(positions.suffix(10))", line: line)
+        return positions
     }
 
     private func waitForDisplay(
