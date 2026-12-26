@@ -80,3 +80,4 @@
 
 ## 2026-12-26
 - distilled: android-sample-status-bar-contrast (ADR: なし (Sample の起動の 1 か所の可逆な直し。選別基準外) / handbook: cross/user-docs-writing.md の「スクリーンショット」から、解消した「今の 6 枚の、揃っていない点」の節を消し、「撮り方」に 2 回目の撮影も同じ端末の組だったことと iOS でメニューをたどった方法を、「保存する前と後に確かめること」に記録の表を足した。timestamp は据え置き (スクリーンショットの節だけの改訂) / concepts: 変更なし (ライブラリの本体は上端の表示に触れていない) / lessons: 捕捉なし、昇格なし / deviation: 無し (S 級))
+- distilled: ios-root-header-height-not-remeasured (ADR: なし (内部の測り方の可逆な直し。選別基準外) / concepts: ios/architecture/collection-engine.md に、中身の高さが変わったルートのヘッダー / フッターを中身を外さずに測り直す仕組みの節を足し、名指しの測り直しの節の見出しを契機が分かる形に変え、端にいるかの判定の時点・先頭を表示していたときの復元・分かっている限界 2 件 (グループの見出しの枠は追従しない、iOS 17.5 でヘッダーの縮みと項目の追加が重なったとき)・してはいけないことを直した。core/styling/collection-layout.md に、表示中に高さが変わるルートのヘッダー / フッターの節と、iOS ではグループの見出しの枠が追従しないことを足した (Android は未確認)。ios/architecture/paging-engine.md は節の見出しの参照だけを直した。いずれも timestamp は据え置き / handbook: 変更なし / lessons: 3 件を新規に捕捉、昇格なし / deviation: 2 件 (レビューの周回。長命層への反映なし))
