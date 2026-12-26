@@ -39,3 +39,4 @@
 - 2026-12-26 ios-root-header-height-not-remeasured [観測] 今回の変更による後退で accepted の ADR に反するものを、頻度の低さを理由に制約として残しかけた。頻度によらず直す対象になる — 根拠: — / 覆すコスト: — / 記録: review-005.md
 - 2026-12-26 ios-root-header-height-not-remeasured [観測] UIKit の測り直しは、1〜4 回の更新では正しく見えても、くり返すと固まることがあった (iOS 27.0)。更新を数十回重ねるテストが要る — 根拠: — / 覆すコスト: — / 記録: review-001.md
 - 2026-12-26 ios-root-header-height-not-remeasured [点検] 所要 173 分 (最長のワーカー: 4 回目の独立レビュー 21 分)。review-006.md は APPROVED (先頭 514c4d5)、verify は対象外 (S 級) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-26 ios-root-header-height-not-remeasured [点検] 統合確認 OK 82a63b3 (4 系統の合計 7 分 18 秒 / 上限 10 分。件数は順に 584/48/518/164、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
