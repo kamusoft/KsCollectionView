@@ -200,51 +200,99 @@ final class KsScrollCommandTests: XCTestCase {
         }
     }
 
-    func test近くの項目へ動いている間に前へ項目が入っても見えている行は飛ばない() async {
-        for (label, change) in [
-            ("前への追加", { (rows: [Row]) in Self.makeRows(3, from: 1_000) + rows }),
-            ("前の行の高さ", { rows in rows.map { $0.id < 2 ? Row(id: $0.id, height: $0.height + 90, group: $0.group) : $0 } }),
-        ] {
-            let rows = Self.makeRows(100)
+    func test命令の途中の差し替えで見えている行は飛ばず戻らない() async {
+        struct Case {
+            let label: String
+            let from: Int
+            let to: Int
+            // 届けるときの、行き先までの残り。増減する高さより短いときも確かめる。
+            let remaining: CGFloat
+            // 見えている行の識別子を受け取り、差し替え後の配列を返す。
+            let change: ([Row], [Int]) -> [Row]
+        }
+        func moving(_ ids: [Int], to index: Int) -> ([Row]) -> [Row] {
+            { rows in
+                var rest = rows.filter { !ids.contains($0.id) }
+                rest.insert(contentsOf: rows.filter { ids.contains($0.id) }, at: index)
+                return rest
+            }
+        }
+        let inserting = { (rows: [Row], _: [Int]) in Self.makeRows(3, from: 1_000) + rows }
+        let cases = [
+            Case(label: "下へ・前への追加", from: 4, to: 14, remaining: 400, change: inserting),
+            Case(label: "上へ・前への追加", from: 50, to: 40, remaining: 100, change: inserting),
+            Case(label: "下へ・前の削除", from: 40, to: 50, remaining: 100, change: { rows, _ in Array(rows.dropFirst(3)) }),
+            Case(label: "下へ・前の行の高さ", from: 4, to: 14, remaining: 400, change: { rows, _ in
+                rows.map { $0.id < 2 ? Row(id: $0.id, height: $0.height + 90, group: $0.group) : $0 }
+            }),
+            Case(label: "下へ・先頭の行を行き先の先へ", from: 50, to: 80, remaining: 1_000, change: { rows, visible in
+                moving(Array(visible.prefix(1)), to: 200)(rows)
+            }),
+            Case(label: "上へ・先頭の行を下の遠くへ", from: 80, to: 50, remaining: 1_000, change: { rows, visible in
+                moving(Array(visible.prefix(1)), to: 200)(rows)
+            }),
+            // 見えている行のほとんどが一緒に移ったら、その行を見せたまま進む。
+            Case(label: "下へ・先頭のほかの行を上へ", from: 50, to: 80, remaining: 1_000, change: { rows, visible in
+                moving(Array(visible.dropFirst()), to: 20)(rows)
+            }),
+        ]
+        for testCase in cases {
+            let label = testCase.label
+            let rows = Self.makeRows(260).map { $0.id == Self.tallID ? Row(id: $0.id, height: 60, group: $0.group) : $0 }
             let (controller, scroll, window) = await show(Settings(), rows: rows)
             defer { window.isHidden = true }
-            await run(.item(4, .start), animated: false, scroll, controller)
-            scroll.scrollTo(id: 14, position: .center)
+            await run(.item(testCase.from, .start), animated: false, scroll, controller)
+            scroll.scrollTo(id: testCase.to, position: .center)
             await waitUntilMoving(controller)
+            await Support.waitUntil("行き先までの残り (\(label))", value: { () -> CGFloat in
+                let target = self.expectedOffset(.item(testCase.to, .center), Settings(), controller)
+                return abs(target - controller.collectionView.contentOffset.y)
+            }) { $0 < testCase.remaining }
+            XCTAssertTrue(controller.isCommandScrolling, "更新の前に着いています (\(label))")
+
+            controller.collectionView.layoutIfNeeded()
+            let visible = controller.collectionView.indexPathsForVisibleItems.sorted()
+                .compactMap { controller.dataSource.itemIdentifier(for: $0)?.value.base as? Int }
+            let observed = visible[visible.count / 2]
             func screenPosition() -> CGFloat {
-                frame(of: AnyHashable(8), controller).minY - controller.collectionView.contentOffset.y
+                frame(of: AnyHashable(observed), controller).minY - controller.collectionView.contentOffset.y
             }
             let before = screenPosition()
-            controller.update(configuration: makeConfiguration(Settings(), change(rows), scroll))
-            XCTAssertTrue(controller.isCommandScrolling, label)
+            let recorder = KsScrollMotionRecorder(controller.collectionView)
+            controller.update(configuration: makeConfiguration(Settings(), testCase.change(rows, visible), scroll))
             XCTAssertEqual(screenPosition(), before, accuracy: 1, "行が飛んでいます (\(label))")
             await waitUntilLanded(controller)
+            recorder.stop()
+            XCTAssertLessThan(recorder.largestReverseMovement, 1, "逆向きに動いています (\(label))")
             await Support.settleLayout(controller)
-            assertLanded(.item(14, .center), Settings(), controller, label)
+            assertLanded(.item(testCase.to, .center), Settings(), controller, label)
         }
     }
 
-    func test動いている間に見えている行だけが遠くへ移っても行き先を通り越さない() async {
-        let rows = Self.makeRows(300)
-        let (controller, scroll, window) = await show(Settings(), rows: rows)
-        defer { window.isHidden = true }
-        await run(.item(50, .start), animated: false, scroll, controller)
-        scroll.scrollTo(id: 100, position: .center)
-        await waitUntilMoving(controller)
-        let moved = controller.collectionView.indexPathsForVisibleItems.min()
-            .flatMap { controller.dataSource.itemIdentifier(for: $0)?.value.base as? Int }
-        guard let moved, moved < 95 else { return XCTFail("見えている行が行き先に近すぎます: \(String(describing: moved))") }
-        var next = rows
-        next.insert(next.remove(at: moved), at: 250)
-        controller.update(configuration: makeConfiguration(Settings(), next, scroll))
-        var largest: CGFloat = 0
-        while controller.isCommandScrolling {
-            largest = max(largest, controller.collectionView.contentOffset.y)
-            await Support.yield(for: .milliseconds(4))
+    func test見えている2行の片方が遠くへ移っても追わない() async {
+        for index in [0, 1] {
+            let rows = Self.makeRows(120, height: 600)
+            let (controller, scroll, window) = await show(Settings(), rows: rows)
+            defer { window.isHidden = true }
+            await run(.item(80, .start), animated: false, scroll, controller)
+            scroll.scrollTo(id: 40, position: .start)
+            await waitUntilMoving(controller)
+            await Support.waitUntil("2 行だけが見える位置", value: { controller.collectionView.indexPathsForVisibleItems.count }) {
+                $0 == 2
+            }
+            let visible = controller.collectionView.indexPathsForVisibleItems.sorted()
+                .compactMap { controller.dataSource.itemIdentifier(for: $0)?.value.base as? Int }
+            var next = rows
+            next.insert(next.remove(at: visible[index]), at: 110)
+            let before = controller.collectionView.contentOffset.y
+            controller.update(configuration: makeConfiguration(Settings(), next, scroll))
+            XCTAssertTrue(controller.isCommandScrolling)
+            // 残った行は、上の行が抜けた 1 行分だけ動く。
+            XCTAssertEqual(controller.collectionView.contentOffset.y, before, accuracy: 608, "移った行を追っています (\(index))")
+            await waitUntilLanded(controller)
+            await Support.settleLayout(controller)
+            assertLanded(.item(40, .start), Settings(), controller, "\(index)")
         }
-        await Support.settleLayout(controller)
-        assertLanded(.item(100, .center), Settings(), controller, "見えている行の移動")
-        XCTAssertLessThan(largest, controller.collectionView.contentOffset.y + 200, "行き先を通り越しています")
     }
 
     func test動いている間に安全領域が変わっても固定の見出しのすぐ下に着く() async {

@@ -1252,6 +1252,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             // 差分の適用と同時に端へ合わせる。適用の完了時に、前に控えた位置へ戻さない。
             discardPositionAdjustments()
         }
+        let remainingDistance = commandScrollRemainingDistance()
         let visiblePositions = isCommandScrolling ? visibleItemPositions() : [:]
         dataSource.apply(snapshot, animatingDifferences: animates) { [weak self] in
             guard let self else { return }
@@ -1283,7 +1284,10 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             evaluatePaging()
         }
         // 適用の完了は後のフレームに届くことがあるため、待たずに合わせる。
-        keepVisibleItemsInPlaceDuringCommandScroll(previousPositions: visiblePositions)
+        keepVisibleItemsInPlaceDuringCommandScroll(
+            previousPositions: visiblePositions,
+            previousRemainingDistance: remainingDistance
+        )
     }
 
     // 見えている項目の、上端の画面の上での位置。
@@ -1307,17 +1311,26 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     //
     // 並べ替えで一部の項目だけが遠くへ動いても追わないよう、見えていた項目の動きの中央の値を使う。
     // それでも行き先を通り越すなら、戻る動きになるためずらさない。
-    private func keepVisibleItemsInPlaceDuringCommandScroll(previousPositions: [KsItemIdentifier: CGFloat]) {
-        guard isCommandScrolling, let destination = commandScrollDestination else { return }
+    private func keepVisibleItemsInPlaceDuringCommandScroll(
+        previousPositions: [KsItemIdentifier: CGFloat],
+        previousRemainingDistance: CGFloat?
+    ) {
+        guard isCommandScrolling, let previousRemainingDistance else { return }
         collectionView.layoutIfNeeded()
         let shifts = previousPositions
             .compactMap { identifier, previous in itemPosition(of: identifier).map { $0 - previous } }
             .sorted()
-        guard !shifts.isEmpty, let target = targetOffset(for: destination) else { return }
-        let current = collectionView.contentOffset.y
-        let offset = clampedVerticalOffset(current + shifts[shifts.count / 2])
-        guard (target - current) * (target - offset) >= 0 else { return }
+        guard !shifts.isEmpty, let remainingDistance = commandScrollRemainingDistance() else { return }
+        // 件数が偶数なら、中央の 2 つのうち小さく動いた方。
+        let shift = [shifts[(shifts.count - 1) / 2], shifts[shifts.count / 2]].min { abs($0) < abs($1) } ?? 0
+        guard previousRemainingDistance * (remainingDistance - shift) >= 0 else { return }
+        let offset = clampedVerticalOffset(collectionView.contentOffset.y + shift)
         collectionView.setContentOffset(CGPoint(x: collectionView.contentOffset.x, y: offset), animated: false)
+    }
+
+    // 動いている命令の、行き先までの残りの距離 (下へ正)。動いていなければ nil。
+    private func commandScrollRemainingDistance() -> CGFloat? {
+        commandScrollDestination.flatMap { targetOffset(for: $0) }.map { $0 - collectionView.contentOffset.y }
     }
 
     // 差し替えの直前に表示範囲がコンテンツの先頭 / 末尾にあり (1pt 未満の差は一致とみなす)、
