@@ -87,3 +87,4 @@
 - 2026-12-26 no-item-placeholder-overlaps-tall-header [見送り] iOS で、広がる中身 (`.frame(maxHeight: .infinity)`・`ScrollView` など) を 0 件の表示に差し替えたときの見え方は、確かめた記録が無いので concepts に書いていない — 根拠: 蒸留担当の判断 / 覆すコスト: 低 / 記録: この行
 - 2026-12-26 no-item-placeholder-overlaps-tall-header [見送り] 概念の分割 (提案): `android/architecture/compose-wrapper.md` (散文 約 11,100 字) と `ios/architecture/collection-engine.md` (約 16,600 字)。どちらもこの変更の前から目安の 10,000 字を超えている — 根拠: 蒸留担当の提案 / 覆すコスト: 低 / 記録: —
 - 2026-12-26 platform-placement-parity-check [点検] 見張り: 6 番の担当 操作の待ち 15 分 — 続行: 同時に起動した実装ワーカーの完了を待っているだけで、ワーカーは進んでいる (提案と相方の提案レビューは済み) — 根拠: 見張り / 覆すコスト: — / 記録: —
+- 2026-12-26 platform-placement-parity-check [点検] 見張り: 6 番の担当 所要 120 分 — 続行: 独立レビューは 1 周目が「要修正」、2・3 周目が承認で、3 周目の Minor 1 件を直して最後の全件のテストに入るところ。同じ確認のくり返しではない — 根拠: 見張り / 覆すコスト: — / 記録: —
