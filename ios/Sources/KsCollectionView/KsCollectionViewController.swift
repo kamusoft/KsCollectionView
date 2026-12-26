@@ -73,6 +73,8 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // 塊の件数が変わる適用が復元を要求した、控えた位置の世代。適用の後の実行機会まで待ってから
     // 戻すが、その間に控えが差し替われば番号が合わなくなり、その復元は行わない。
     private var anchorGenerationAwaitingApply: Int?
+    // 差分の適用の後に表示範囲を合わせる端。差分の適用が重なっても、すべて終わったときに合わせる。
+    private var edgeAwaitingApply: KsContentEdge?
     // プリフェッチ宣言がある間だけ持つ URL 解決層。台帳を持つため、構成の差し替えでは作り直さない。
     private var imagePrefetcher: KsImagePrefetcher<Item>?
     // 推定高さは固定値ではなく実測から決める。固定値だと推定と実測の差がそのまま
@@ -90,6 +92,8 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     var isCommandScrolling: Bool { commandScrollLink != nil }
     // 次の実行機会まで遅らせている、位置の合わせ直しの数。
     private var deferredPositionAdjustmentCount = 0
+    // 新しい表示位置が決まった回数。遅らせた合わせ直しは、待つ間にこの値が進んでいたら行わない。
+    private var positionDecisionCount = 0
     // 構成を当てている途中か。途中で命令を実行すると、後に続く位置の合わせ直し (0 件の一覧での位置の維持など) が
     // 着いた位置を動かすため、命令は当て終わってから実行する。
     private var isUpdatingConfiguration = false
@@ -441,12 +445,13 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // 動いている命令も、その場でやめる。
     override func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         stopCommandScroll()
-        discardPendingAnchor()
+        discardPositionAdjustments()
     }
 
     // ステータスバーのタップで先頭へ動く前に、動いている命令をやめる。
     override func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
         stopCommandScroll()
+        discardPositionAdjustments()
         return true
     }
 
@@ -1237,13 +1242,16 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         let animates = allowsAnimation && !isCommandScrolling
         compositionalLayout?.edgeToKeepAfterUpdate = animates ? edge : nil
         defer { compositionalLayout?.edgeToKeepAfterUpdate = nil }
-        // 命令をやめて末尾に留めるが、アニメーションを切る差し替え。差分の適用の中では位置を動かせないため、
-        // 適用の後に末尾へ合わせる。先頭に留めるときは、取り直しの結果と同じ経路で合わせる。
-        let showsBottomAfterApply = !animates && edge == .bottom
-        // 取り直しの結果は差し替えと同時に先頭から表示する (core/ADR-0021)。アニメーションを切る差し替え
-        // (塊の件数が変わる適用) では差分の適用の中で位置を動かせないため、適用の直後に先頭へ合わせる。
-        let showsTopAfterApply = !animates
-            && (edge == .top || showsTopOnReplacement(precedingPagingState: precedingPagingState))
+        // アニメーションを切る差し替えでは差分の適用の中で位置を動かせないため、適用の直後に端へ合わせる。
+        // 取り直しの結果は差し替えと同時に先頭から表示する (core/ADR-0021)。
+        if !animates {
+            edgeAwaitingApply = showsTopOnReplacement(precedingPagingState: precedingPagingState)
+                ? .top
+                : edge ?? edgeAwaitingApply
+        } else if edge != nil {
+            edgeAwaitingApply = nil
+        }
+        let commandScrollAnchor = isCommandScrolling ? visibleItemPosition(survivingIn: Set(identifiers)) : nil
         dataSource.apply(snapshot, animatingDifferences: animates) { [weak self] in
             guard let self else { return }
             applyingSnapshotCount = max(0, applyingSnapshotCount - 1)
@@ -1255,12 +1263,13 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             // 保留中の命令は、重ねて適用された snapshot がすべて反映されてから実行する。
             guard applyingSnapshotCount == 0 else { return }
             collectionView.layoutIfNeeded()
-            if showsTopAfterApply {
+            if let edge = edgeAwaitingApply {
+                edgeAwaitingApply = nil
                 anchorGenerationAwaitingApply = nil
-                scrollToContentTopAfterReplacement()
-            } else if showsBottomAfterApply {
-                anchorGenerationAwaitingApply = nil
-                scrollToContentBottomAfterReplacement()
+                switch edge {
+                case .top: scrollToContentTopAfterReplacement()
+                case .bottom: scrollToContentBottomAfterReplacement()
+                }
             } else if let requestedGeneration = anchorGenerationAwaitingApply {
                 anchorGenerationAwaitingApply = nil
                 restoreAnchorOnNextRunLoop(generation: requestedGeneration)
@@ -1272,6 +1281,36 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             flushPendingCommands()
             evaluatePaging()
         }
+        // 適用の完了は後のフレームに届くことがあるため、待たずに合わせる。
+        keepVisibleItemPositionDuringCommandScroll(commandScrollAnchor)
+    }
+
+    // 差し替えの後も残る、見えている先頭の項目と、その上端の画面の上での位置。
+    private func visibleItemPosition(survivingIn identifiers: Set<KsItemIdentifier>) -> (KsItemIdentifier, CGFloat)? {
+        for indexPath in collectionView.indexPathsForVisibleItems.sorted() {
+            if let identifier = dataSource.itemIdentifier(for: indexPath),
+               identifiers.contains(identifier),
+               let frame = collectionView.collectionViewLayout.layoutAttributesForItem(at: indexPath)?.frame,
+               frame.maxY > visibleRect.minY {
+                return (identifier, frame.minY - collectionView.contentOffset.y)
+            }
+        }
+        return nil
+    }
+
+    // 命令で動いている間の差し替えで、見えている項目が画面の上で飛ばないよう、差し替えの前の位置に見せる。
+    // 行き先までの残りは次のフレームで求め直すため、着地の位置は変わらない。
+    private func keepVisibleItemPositionDuringCommandScroll(_ anchor: (identifier: KsItemIdentifier, position: CGFloat)?) {
+        guard isCommandScrolling, let anchor else { return }
+        collectionView.layoutIfNeeded()
+        guard
+            let indexPath = dataSource.indexPath(for: anchor.identifier),
+            let frame = collectionView.collectionViewLayout.layoutAttributesForItem(at: indexPath)?.frame
+        else {
+            return
+        }
+        let offset = clampedVerticalOffset(frame.minY - anchor.position)
+        collectionView.setContentOffset(CGPoint(x: collectionView.contentOffset.x, y: offset), animated: false)
     }
 
     // 差し替えの直前に表示範囲がコンテンツの先頭 / 末尾にあり (1pt 未満の差は一致とみなす)、
@@ -1334,11 +1373,11 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // 差分の適用の後に表示範囲をコンテンツの先頭へ合わせる。控えていた位置は戻さない。
     private func scrollToContentTopAfterReplacement() {
         stopCommandScroll()
+        discardPositionAdjustments()
         showedContentTopInUpdate = true
         if isPullRefreshing {
             pullRefreshShowedContentTop = true
         }
-        discardPendingAnchor()
         collectionView.setContentOffset(
             CGPoint(x: collectionView.contentOffset.x, y: -collectionView.adjustedContentInset.top),
             animated: false
@@ -1350,8 +1389,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     private func scrollToContentBottomAfterReplacement() {
         settle(at: .contentBottom)
         performBeforePendingCommands { [weak self] in
-            guard let self, !collectionView.isDragging else { return }
-            settle(at: .contentBottom)
+            self?.settle(at: .contentBottom)
         }
     }
 
@@ -1745,6 +1783,14 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         anchorGeneration &+= 1
     }
 
+    // 新しい表示位置が決まったとき、それより前に決めた位置へ後から戻さないよう、控えた位置と、待っている
+    // 位置の合わせ直しを捨てる。
+    private func discardPositionAdjustments() {
+        positionDecisionCount &+= 1
+        edgeAwaitingApply = nil
+        discardPendingAnchor()
+    }
+
     // 表示領域の変化の直前に控えた位置を、新しい列数が解けた後に戻す。
     // 列数が変わらなかった変化では行の並びも変わらないため、控えた位置は使わずに捨てる。
     private func restoreAnchorAfterColumnCountChangeIfNeeded() {
@@ -1785,10 +1831,13 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // 合わせ直した後に実行し、動いている命令の着地もそれまで待たせる。
     private func performBeforePendingCommands(_ adjustPosition: @escaping @MainActor () -> Void) {
         deferredPositionAdjustmentCount += 1
+        let decision = positionDecisionCount
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             deferredPositionAdjustmentCount -= 1
-            adjustPosition()
+            if positionDecisionCount == decision {
+                adjustPosition()
+            }
             flushPendingCommands()
         }
     }
@@ -2630,6 +2679,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         let collectionView = collectionView!
         if showsContentTop {
             stopCommandScroll()
+            discardPositionAdjustments()
         }
         let top = -collectionView.adjustedContentInset.top
         guard !collectionView.isDragging else { return }

@@ -190,11 +190,37 @@ final class KsScrollCommandTests: XCTestCase {
                 let recorder = KsScrollMotionRecorder(controller.collectionView)
                 controller.update(configuration: makeConfiguration(Settings(), change(rows), scroll))
                 await waitUntilLanded(controller)
-                await Support.yield(for: .milliseconds(100))
+                await Support.waitUntil("差分の適用の終わり", value: { controller.isApplyingSnapshot }) { !$0 }
+                let frames = recorder.frameCount
+                await Support.waitUntil("着いた後のフレーム", value: { recorder.frameCount }) { $0 >= frames + 3 }
                 recorder.stop()
                 XCTAssertLessThan(recorder.largestDisplacement, 1, "行が離れた位置から動いています (\(label)・\(progress))")
                 assertLanded(.item(150, .center), Settings(), controller, "\(label)・\(progress)")
             }
+        }
+    }
+
+    func test近くの項目へ動いている間に前へ項目が入っても見えている行は飛ばない() async {
+        for (label, change) in [
+            ("前への追加", { (rows: [Row]) in Self.makeRows(3, from: 1_000) + rows }),
+            ("前の行の高さ", { rows in rows.map { $0.id < 2 ? Row(id: $0.id, height: $0.height + 90, group: $0.group) : $0 } }),
+        ] {
+            let rows = Self.makeRows(100)
+            let (controller, scroll, window) = await show(Settings(), rows: rows)
+            defer { window.isHidden = true }
+            await run(.item(4, .start), animated: false, scroll, controller)
+            scroll.scrollTo(id: 14, position: .center)
+            await waitUntilMoving(controller)
+            func screenPosition() -> CGFloat {
+                frame(of: AnyHashable(8), controller).minY - controller.collectionView.contentOffset.y
+            }
+            let before = screenPosition()
+            controller.update(configuration: makeConfiguration(Settings(), change(rows), scroll))
+            XCTAssertTrue(controller.isCommandScrolling, label)
+            XCTAssertEqual(screenPosition(), before, accuracy: 1, "行が飛んでいます (\(label))")
+            await waitUntilLanded(controller)
+            await Support.settleLayout(controller)
+            assertLanded(.item(14, .center), Settings(), controller, label)
         }
     }
 
@@ -252,20 +278,38 @@ final class KsScrollCommandTests: XCTestCase {
         let layout = { (count: Int) in KsCollectionLayout.grid(columns: .fixed(count), rowSpacing: Self.rowSpacing) }
         let rows = Self.makeRows(1_300, height: 80)
         let added = Self.makeRows(6, from: 5_000, height: 80)
-        for atEnd in [true, false] {
-            let (controller, scroll, window) = await show(Settings(layout: layout(2)), rows: rows)
+        for (columns, newColumns, atEnd) in [(2, 3, true), (3, 2, true), (2, 3, false), (3, 2, false)] {
+            let label = "\(columns) 列から \(newColumns) 列・\(atEnd ? "末尾" : "先頭")"
+            let (controller, scroll, window) = await show(Settings(layout: layout(columns)), rows: rows)
             defer { window.isHidden = true }
             await run(atEnd ? .end : .start, animated: false, scroll, controller)
             if atEnd { scroll.scrollToEnd() } else { scroll.scrollToStart() }
             await Support.waitUntil("命令の開始", value: { controller.isCommandScrolling }) { $0 }
 
             let next = atEnd ? rows + added : added + rows
-            controller.update(configuration: makeConfiguration(Settings(layout: layout(3)), next, scroll))
-            XCTAssertFalse(controller.isCommandScrolling)
+            controller.update(configuration: makeConfiguration(Settings(layout: layout(newColumns)), next, scroll))
+            XCTAssertFalse(controller.isCommandScrolling, label)
             await Support.settleLayout(controller)
             let edge = atEnd ? Support.bottomOffset(in: controller) : 0
-            XCTAssertEqual(controller.collectionView.contentOffset.y, edge, accuracy: 1, atEnd ? "末尾" : "先頭")
+            XCTAssertEqual(controller.collectionView.contentOffset.y, edge, accuracy: 1, label)
         }
+    }
+
+    func test端に留める差し替えの直後に別の更新が続いても端に留まる() async {
+        let layout = { (count: Int) in KsCollectionLayout.grid(columns: .fixed(count), rowSpacing: Self.rowSpacing) }
+        let rows = Self.makeRows(1_300, height: 80)
+        let (controller, scroll, window) = await show(Settings(layout: layout(3)), rows: rows)
+        defer { window.isHidden = true }
+        await run(.end, animated: false, scroll, controller)
+        scroll.scrollToEnd()
+        await Support.waitUntil("命令の開始", value: { controller.isCommandScrolling }) { $0 }
+        var next = rows + Self.makeRows(6, from: 5_000, height: 80)
+        controller.update(configuration: makeConfiguration(Settings(layout: layout(2)), next, scroll))
+        XCTAssertTrue(controller.isApplyingSnapshot, "1 つめの差分の適用が終わっていて、重なりを確かめられません")
+        next[1_290].group += 1
+        controller.update(configuration: makeConfiguration(Settings(layout: layout(2)), next, scroll))
+        await Support.settleLayout(controller)
+        XCTAssertEqual(controller.collectionView.contentOffset.y, Support.bottomOffset(in: controller), accuracy: 1)
     }
 
     func test端に留める差し替えは動いている先頭への命令より優先される() async {
@@ -430,6 +474,18 @@ final class KsScrollCommandTests: XCTestCase {
             await Support.settleLayout(controller)
             XCTAssertEqual(controller.collectionView.contentOffset.y, 0, accuracy: 0.5, "動き \(animated)")
         }
+    }
+
+    func test0件の一覧で大きさの変化と同時に取り直しが終わったら先頭を表示する() async {
+        let (controller, scroll, window) = await show(Settings(headerHeight: 1_200, paging: .refreshing), rows: [])
+        defer { window.isHidden = true }
+        Support.scroll(controller, to: 200)
+        resize(window, controller, to: CGSize(width: 390, height: 600))
+        window.layoutIfNeeded()
+        // 先頭を表示した後に、大きさの変化で遅らせた位置の復元が残っていると、前の位置へ戻る。
+        controller.update(configuration: makeConfiguration(Settings(headerHeight: 1_200, paging: .idle), [], scroll))
+        await Support.settleLayout(controller)
+        XCTAssertEqual(controller.collectionView.contentOffset.y, 0, accuracy: 0.5)
     }
 
     // MARK: - 取りやめ

@@ -14,6 +14,8 @@ final class KsScrollMotionRecorder {
     // 見えているセルの、画面に描かれている位置と置き場の差のうち、いちばん大きいもの。セルが離れた位置から
     // 滑り込む間は大きくなる。
     private(set) var largestDisplacement: CGFloat = 0
+    // 記録したフレームの数。
+    private(set) var frameCount = 0
     private let collectionView: UICollectionView
     private var link: CADisplayLink?
     private var previous: [Int: CGFloat] = [:]
@@ -38,6 +40,7 @@ final class KsScrollMotionRecorder {
     }
 
     private func record() {
+        frameCount += 1
         let bounds = collectionView.bounds
         positions.insert(bounds.minY)
         // 載ったばかりのセルの描かれている位置はまだ届いていないため、動きの付いたセルだけを見る。
