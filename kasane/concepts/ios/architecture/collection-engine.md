@@ -29,7 +29,8 @@ KsCollectionView (SwiftUI, 値型 + modifier で KsCollectionConfiguration を�
            ├ KsGroupChunkTable        … 配列をグループと塊に区切った表 (snapshot と同時に作る)
            ├ KsTemplateRegistry       … テンプレートキー → CellRegistration (遅延登録、snapshot 適用前に全キー準備)
            ├ KsCompositionalLayout    … UICollectionViewCompositionalLayout の派生。sectionProvider が configuration と
-           │                            塊の表を実行時参照し、固定中の見出しの属性の書き換えと端への挿入の位置を足す
+           │                            塊の表を実行時参照し、固定中の見出しの属性の書き換え・端への挿入の位置・
+           │                            ページングの 0 件の表示の場所を足す
            ├ KsEstimatedHeight        … 自己サイズの実測から推定高さを決める
            ├ KsImagePrefetcher        … 画像の先読みの台帳 (image-pipeline.md)
            ├ KsPagingRequester ほか   … ページングと Pull to Refresh の部品 (paging-engine.md)
@@ -47,7 +48,7 @@ Store 層と独自 diff 計算は持たない薄い 2 層構成 (ios/ADR-0004)�
 | `KsSnapshotPlanner` | 旧新の配列から「識別子だけの snapshot」と、再構成 (同 ID・内容変化・キー不変) / 置換 (同 ID・キー変化) の対象を計算する。返すのは配列全体の識別子の列で、塊への区切りは controller が snapshot を組む直前に行う。重複 ID は debug assertion、release は後勝ち |
 | `KsSectionChunking` / `KsSectionID` | 塊の件数を決める (後述)。`KsSectionID` は「グループの値 + 離れて現れた同じ値の何回目か + グループの中の塊の順番」で塊を識別する |
 | `KsGroupChunkTable` / `KsChunkInfo` / `KsGroupInfo` | 配列を先頭から走査してグループ (同じグループの値が続く範囲) に分け、各グループを先頭から塊に区切った表。塊ごとにグループの中の位置・塊の数・件数を持ち、sectionProvider・区切り線・見出しの構成が引く。離れて現れた同じ値もここで検知する。並べ替えを受け入れた直後は、項目 1 つを別の塊へ移した表を `movingItem(fromSection:toSection:)` で作る |
-| `KsCompositionalLayout` | 塊に割れたグループの見出しを 1 つとして固定する属性の書き換え (後述)、端を表示中の端への挿入で表示範囲を留める位置の移動。並べ替えでは、UIKit が動かした隙間の位置を受け取り、戻る動きの間のセルを隠す |
+| `KsCompositionalLayout` | 塊に割れたグループの見出しを 1 つとして固定する属性の書き換え (後述)、端を表示中の端への挿入で表示範囲を留める位置の移動、ページングの 0 件の表示の場所を空けること ([paging-engine](paging-engine.md))。並べ替えでは、UIKit が動かした隙間の位置を受け取り、戻る動きの間のセルを隠す |
 | `KsTemplateRegistry` / `KsTemplate` | 値キーごとの `CellRegistration` を保持する。登録は snapshot 適用前に使用キー全てを準備する「登録準備の前倒し」(iOS 26 で初回セル取得中に登録を生成すると実行時例外になるため) |
 | `KsCollectionViewController` | 塊ごとの snapshot の構築と適用、塊の件数やグループの値の並びが変わったときの組み直し、同値配列時の可視セル再構成 (ios/ADR-0006。観測する値が宣言されていればその変化時だけ、ios/ADR-0008)、表示中の見出しの内容の設定し直し、レイアウト生成、区切り線とタッチ feedback の表示切替、表示位置の控えと復元、スクロール命令のキューと apply completion での flush、`applyingSnapshotCount` による再入防止 |
 | `KsHostingCell` | `UIHostingConfiguration` の適用、再利用のときのホスティングの扱い (iOS 18 以降は使い回し、それより前の版は破棄。どちらも state は保持しない — 後述、ios/ADR-0002・0012)、上下の区切り線ビューとタッチ feedback ビュー、hitTest による「セル内の操作要素か」の判定、自己サイズ結果の通知、上下の安全領域を中身へ渡さないこと (後述)。読み上げの移動操作の一覧 (`KsReorderAccessibilityModel`) も持つ |
@@ -56,7 +57,7 @@ Store 層と独自 diff 計算は持たない薄い 2 層構成 (ios/ADR-0004)�
 | `KsRootSupplementaryPlacement` | ルートのヘッダー / フッターの中身を包む `Layout`。中身を自然な高さのまま枠の上端に置き、置き直しのときに高さの変化を拾って controller に知らせる (後述) |
 | `KsEstimatedHeight` | 自己サイズの実測から推定高さを決める値型 (後述) |
 | `KsScrollController` | 命令を受け取り VC へ転送する。未接続のときは何もしない。複数のコレクションに接続されたときは、最後に接続したコレクションだけへ転送する |
-| ページングと Pull to Refresh の部品 (`KsPagingRequester` / `KsRefreshControl` / 重ねる表示の入れ物 / `KsPagingFooterStack`) | 次ページ要求の判定と待ち方、6 つの表示の置き場、引っ張りの部品の位置。詳細は [iOS ページングと Pull to Refresh の実現](paging-engine.md) |
+| ページングと Pull to Refresh の部品 (`KsPagingRequester` / `KsRefreshControl` / 重ねる表示と 0 件の表示の入れ物 / `KsPagingFooterStack`) | 次ページ要求の判定と待ち方、6 つの表示の置き場、引っ張りの部品の位置。詳細は [iOS ページングと Pull to Refresh の実現](paging-engine.md) |
 | 並べ替えの部品 (`KsReorderDragDropDelegate` / `KsReorderPlanner` / `KsReorderGapTracker` / `KsReorderTopAutoScroll`) | UIKit 標準の並べ替えの受け口、行き先の読み替え、隙間の予測、上端の自動スクロール。ドラッグ中は controller が届いた構成を保留し、スクロール命令と次ページ要求の判定を止める。詳細は [iOS 並べ替えの実現](reorder-engine.md) |
 | `KsLayoutDiagnostics` / `KsItemOffsetLookup` | 計測のための入口 (`@_spi(KsMeasurement)` を付けて読み込んだときだけ見える。利用者向け API ではない)。前者は Debug 構成だけに載る「自己サイズを返したセル数と、推定と不一致だった回数」の計数、後者は Release にも載る「画面の indexPath を配列全体の通し番号へ変換する」入口 |
 
@@ -179,7 +180,7 @@ diffable の差分は項目の identity と再構成だけを扱い、supplement
 
 固定中の見出しの上端は「表示範囲の上端 + 上端の安全領域」とし、押し上げ・固定中の見出しに覆われた範囲・位置の復元・スクロール命令も同じ境目を基準にする。安全領域に重ならない置き方ではこれらの追加の値がすべて 0 で、見え方は変わらない。
 
-ライブラリが一覧に重ねる表示 (Pull to Refresh のインジケータ・ページングの表示) は中身ではないため、別に安全領域に合わせる (core/ADR-0025。[iOS ページングと Pull to Refresh の実現](paging-engine.md))。
+ライブラリが一覧に重ねる表示 (Pull to Refresh のインジケータ・次のページの読み込み中) は中身ではないため、別に安全領域に合わせる (core/ADR-0025)。ページングの 0 件の表示は中身の一部だが、置き場を求めるときに安全領域を除く (core/ADR-0039。どちらも [iOS ページングと Pull to Refresh の実現](paging-engine.md))。
 
 ### 表示位置の控えと復元
 

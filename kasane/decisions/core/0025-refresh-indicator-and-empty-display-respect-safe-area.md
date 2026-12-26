@@ -4,6 +4,7 @@ title: 全画面に広げた一覧では、ライブラリが一覧に重ねる�
 status: accepted
 date: 2026-09-27
 amends: 0017
+amended-by: 0039
 ---
 
 ## Context

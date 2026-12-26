@@ -12,4 +12,4 @@
 
 ## styling/
 
-- [styling/collection-layout.md](styling/collection-layout.md) — layout 値 (list / grid・列数)・余白と contentPadding・区切り線・ヘッダー/フッター・グループの見出しと固定・安全領域 (重ねる表示を含む)・content 配置・行の高さ変化・スクロールインジケータ (iOS / Android 共通)
+- [styling/collection-layout.md](styling/collection-layout.md) — layout 値 (list / grid・列数)・余白と contentPadding・区切り線・ヘッダー/フッター・グループの見出しと固定・安全領域 (ページングと Pull to Refresh の表示を含む)・content 配置・行の高さ変化・スクロールインジケータ (iOS / Android 共通)
