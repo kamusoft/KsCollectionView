@@ -2,11 +2,12 @@
 scope: test
 kind: pain
 severity: normal
-count: 1
+count: 2
 first-seen: 2026-12-26
-last-seen: 2026-12-26
+last-seen: 2026-12-27
 evidence:
   - no-item-placeholder-overlaps-tall-header (途中の位置を経ないことを見る iOS のテスト 2 件が、対象が見えていない・位置を取れていないときも通っていた。review-002 が検出。直しも固定回数の待ちで、review-003 で再び指摘された)
+  - platform-placement-parity-check (命令のスクロールの動きを記録するテストの部品が、データソースの型の変換に失敗すると項目を黙って飛ばし、逆向きの動きが 0 のまま通る形だった。review-007 の Suggestion。今の型では正しく動くため、直さずに残した)
 ---
 
 ## ルール文
@@ -14,3 +15,4 @@ evidence:
 
 ## 経緯
 - 2026-12-26 no-item-placeholder-overlaps-tall-header: フッターが途中の位置を経ずに移ることを見るテストが、フッターが画面の外にある条件で動いていて、何も記録しないまま通っていた。見える条件に替えた後も、10 ms を 20 回待つ形で終わりを決めていたため、混んだ実行機で落ちうると指摘され、さらに動きの長さ (約 0.3 秒) より短く終わる場面も残っていた (review-004)。
+- 2026-12-27 platform-placement-parity-check: 実際に空振りしたのではなく、型が変わると空振りする形が残った (`KsScrollMotionRecorder`)。次にこの部品を触るときに、変換の失敗を知らせる形にする。

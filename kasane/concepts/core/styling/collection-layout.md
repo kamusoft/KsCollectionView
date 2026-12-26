@@ -122,11 +122,25 @@ Android は有限でない値を検査しない。`minItemWidth` に `Dp.Unspeci
 - 列数に満たない行は各グループの最終行にだけ現れる。見出しを宣言しないグリッドでも、次のグループは行頭から始まる。
 - 見出しの中で親の状態を読むときの再描画の条件は項目のテンプレートと同じ (iOS は観測する値、Android は Compose の自動の観測)。
 
+### 幅より狭いヘッダー・フッター・見出しの横の位置 (core/ADR-0040)
+
+ルートのヘッダー / フッターとグループの見出しに渡した中身が、左右の `contentPadding` を除いた幅より狭いとき、中身は水平の中央に置かれる。項目の中身の決まり (下記「セルの高さと content の配置」) と同じで、両プラットフォーム・list / grid・見出しの固定の有無・ページングの有無によらない。
+
+ライブラリは中身を幅いっぱいに広げない。左や右に寄せたいときは、中身の側で幅いっぱいに広げて寄せる。
+
+```swift
+Text("見出し").frame(maxWidth: .infinity, alignment: .leading)
+```
+
+```kotlin
+Text("見出し", modifier = Modifier.fillMaxWidth())
+```
+
 ### 見出しの固定
 
 見出しは既定で、そのグループが表示範囲にある間、表示範囲の上端に固定される。次のグループの見出しが上端に達すると固定中の見出しは押し上げられて入れ替わり、押し上げの間も薄れない。`pinnedHeaders` を false にすると固定を外し、見出しはコンテンツと一緒に流れる。ルートのヘッダー / フッターは固定しない。
 
-固定に伴って位置の扱いが 2 つ変わる。表示領域の縦横が変わって列数が変わったときは、表示範囲の先頭にあった項目を固定中の見出しのすぐ下に保つ (見出しの裏に隠さない)。`KsScrollController` の先頭合わせも同じく見出しのすぐ下に置く ([collection-interaction](../core-model/collection-interaction.md))。
+固定に伴って位置の扱いが 2 つ変わる。表示領域の縦横が変わって列数が変わったときは、表示範囲の先頭にあった項目を固定中の見出しのすぐ下に保つ (見出しの裏に隠さない)。`KsScrollController` の先頭合わせも見出しの裏に隠さず、見出しのすぐ下 (上の `contentPadding` のほうが下まで届くときは、その下) に置く ([collection-interaction](../core-model/collection-interaction.md))。
 
 iOS で 1 つのグループが内部の塊に割れても、見出しはグループ全体で 1 つとして固定され、塊の境目に隙間・行へのかぶり・動き・欠けは出ない (ios/ADR-0010。実現方法は [iOS コレクションエンジン](../../ios/architecture/collection-engine.md))。Android は Compose の固定見出し (`stickyHeader`) で同じ見え方になる。
 
@@ -197,6 +211,7 @@ iOS は `UICollectionView` の既定のインジケータをそのまま使う�
 - グループの見出しの View に上下の余白を持たせて間隔の代わりにしない。固定中の見出しと一緒に空白が上端へ貼り付く。間隔は `groupSpacing` / `headerItemSpacing` で指定する。
 - 全画面に広げた一覧で、ルートのヘッダーや先頭行がバーの下へ自動でずれることを期待しない。安全領域に合わせるのは、固定中の見出しと、ページングや Pull to Refresh でライブラリが出す表示だけで、バーの分の空きは利用者が作る。
 - テンプレートの中で `Divider` / `HorizontalDivider` を描いて区切り線の代用にしない。ライブラリの区切り線と二重になる。
+- ルートのヘッダー / フッター・グループの見出しに、2 つ以上の部品をそのまま並べて渡さない。iOS は縦に並べ、Android は重ねて置く (ページングを付けた一覧のフッターだけは縦に並べる)。1 つの `VStack` / `Column` などにまとめる。
 - Android で、テンプレートの根を「制約を子へ渡さない透明な箱」にしない。行の高さ変化の補間中に限り根に行の高さが制約として渡るため、根で背景を塗るか `Box(propagateMinConstraints = true)` にしないと折りたたみの途中に隙間が見える (android/ADR-0004)。
 
 ## 用語
@@ -218,5 +233,6 @@ iOS は `UICollectionView` の既定のインジケータをそのまま使う�
 - [iOS コレクションエンジン](../../ios/architecture/collection-engine.md) — 自前 compositional レイアウト・区切り線サブビュー・自己サイズと推定高さ
 - [Android Compose ラッパー](../../android/architecture/compose-wrapper.md) — `LazyVerticalGrid` 統一・`BoxWithConstraints` による向き判定・項目単位の区切り線描画・高さ補間
 - core/ADR-0006 (layout 値の語彙)、core/ADR-0010 (区切り線の既定外観)、core/ADR-0036 (既定の色はライト / ダーク 2 組)
+- core/ADR-0040 (狭いヘッダー・フッター・見出しも中央に置く)
 - core/ADR-0015 (グループの宣言と見出し)、core/ADR-0016 (グループごとの区切り線)、core/ADR-0017 (固定中の見出しを安全領域の境目で止める)、core/ADR-0025 (重ねる表示も安全領域に合わせる。0017 を一部改訂)、core/ADR-0039 (0 件の表示をヘッダーとフッターの間に置く。0025 を一部改訂)
 - ios/ADR-0010 (塊と見出しの固定)、ios/ADR-0003 (自前レイアウトの統一)、ios/ADR-0007 (セル content の配置)、android/ADR-0001、android/ADR-0004

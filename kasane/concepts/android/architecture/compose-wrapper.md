@@ -78,7 +78,7 @@ list も grid も同じ `LazyVerticalGrid` で描き、list は `GridCells.Fixed
 | `ksListSeparator` (`KsListSeparator.kt`) | list のときだけ、各項目の前面 (`drawWithContent` で content 描画後) にグループの先頭行の上端と全項目の下端の線を全幅 1dp で描く。見出しが無ければ上端の線は最初のグループだけ (core/ADR-0016)。色は `listSeparatorColor` 未指定なら `KsListSeparatorDefaults` の既定の色 (ライト用とダーク用の 2 つ。core/ADR-0036) |
 | 項目のタップ | `onItemTap` / `onItemLongTap` のいずれかがあるときだけ `combinedClickable` で包む。indication は material3 の ripple (android/ADR-0003)。完全に透明な色を指定されたときは indication を付けない (core/ADR-0038)。並べ替えのスイッチが有効の間は `onItemLongTap` をハンドラに数えず、`onLongClick` も渡さない |
 | `ksAnimatedHeight` (`KsAnimatedHeight.kt`) | 行の高さ変化を補間し、補間中は content を現在の高さで測り直して描画を切り取る (android/ADR-0004)。content は上端固定・水平中央 (`Alignment.TopCenter` 相当。ios/ADR-0007 の規則) |
-| `ksAnimateItem` / `KsAnimatedItemBox` / `KsFullSpanBox` | 項目・グループの見出し・ルートのヘッダー / フッターに `animateItem` を付け、配列の差し替えによる移動と出入りをアニメーションで見せる (android/ADR-0006。後述)。並べ替えで持ち上げた項目と、0 件のまま状態だけが変わったときのフッターは、配置のアニメーションを止める。持ち上げた項目は pin でコンポジションに留める |
+| `ksAnimateItem` / `KsAnimatedItemBox` / `KsFullSpanBox` | 項目・グループの見出し・ルートのヘッダー / フッターに `animateItem` を付け、配列の差し替えによる移動と出入りをアニメーションで見せる (android/ADR-0006。後述)。全幅の入れ物 `KsFullSpanBox` も、幅より狭い中身を水平の中央に置く (core/ADR-0040)。並べ替えで持ち上げた項目と、0 件のまま状態だけが変わったときのフッターは、配置のアニメーションを止める。持ち上げた項目は pin でコンポジションに留める |
 | `KsPositionKeeper` / `KsAppearingItems` (`KsAppearingItems.kt`) | 配列の差し替えと列数の変化の直前の配置から、端を表示中の端への挿入と、固定中の見出しの下の項目の位置を補う。末尾への挿入で表示範囲の外に足された項目は、最初に配置されたときにフェードさせる (後述) |
 | `KsTopSafeArea` / `ksPinnedHeaderSafeArea` (`KsTopSafeArea.kt`) | コレクションの上端・下端が安全領域に重なる長さ (`overlapPx` / `bottomOverlapPx`) を求め、固定中の見出しをその境目で止める (後述)。一覧に重ねる表示と、ページングの 0 件の表示の位置にも使う |
 | `ksScrollIndicator` / `rememberKsScrollIndicatorVisibility` (`KsScrollIndicator.kt`) | `LazyVerticalGrid` の前面 (`drawWithContent`) に縦のインジケータを描く。見た目と時間は `KsScrollIndicatorDefaults` の定数 (iOS の既定の実測値)。表示の濃さは利用者のドラッグで始まったスクロール (慣性を含む) の間だけ 1 にし、止まって 1 秒後に 250 ms でフェードする。位置と長さは `LazyGridState.scrollIndicatorState` を `ksGroupedScrollIndicatorMetrics` で数え直して求める |
@@ -95,6 +95,8 @@ list も grid も同じ `LazyVerticalGrid` で描き、list は `GridCells.Fixed
 ### Center / End は 1 回の命令に集約し、逆向きの補正を入れない
 
 `animateScrollToItem(index, scrollOffset)` を 1 回だけ呼ぶ。`scrollOffset` は対象の高さの推定値 (可視なら実測、同じ `contentType` の可視項目の平均、無ければ可視項目全体の平均の順) から計算する。到着後の残差は、アニメーション時は進行方向と同じ向きで 4dp を超えるときだけ詰め、逆向きには補正しない。非アニメーション時は残差をそのまま詰める。「対象を先頭合わせで可視化してから `scrollBy` で中央へ寄せる」2 段階は、行き過ぎてから約 4 行分戻る動きになる。実機 A/B では、2 段階方式でスクロール方向が逆転するフレームが 15 あったのに対し、1 回集約では 0 になった。
+
+`contentPadding` の内側に収まらない高さの項目は、`Center` / `End` でも `Start` として扱う (`KsScrollTarget.positionFor`)。判定は、送る前に見積もった高さと、着いた後の実際の高さの 2 回行う。着いた後の判定を省くと、先頭に合わせて着いた項目を、着いた後の補正が中央や末尾まで動かしてしまう。末尾への命令 (`isContentEnd`) はこの扱いの対象にせず、高い要素でも下端を合わせる。送る前の見積もりが低すぎて中央・末尾へ送り、着いてから高いと分かったときは、先頭へ合わせる向きが進む向きと逆なら直さない。一方向で着地することを優先するためである。
 
 ### 区切り線は content の前面に描く
 
@@ -228,6 +230,6 @@ Compose の Lazy 系は重複 `key` と Bundle に載らない `key` を例外�
 - [Android 画像の先読みと KsImage の実現](image-pipeline.md) — 画像の先読み・`KsImage`・キャッシュ操作の Android 側の実現 (契約は [image-loading](../../core/core-model/image-loading.md))
 - [iOS コレクションエンジン](../../ios/architecture/collection-engine.md) — 同じ契約の iOS 側の実現
 - [Android 性能検証の手順](../../../handbook/android/performance-verification.md)、[スクロール性能の体感ゲート](../../../handbook/cross/scroll-performance-gate.md) — 性能の手順と合否の判定規則 (cross/ADR-0006)
-- android/ADR-0001 (LazyVerticalGrid 統一)、android/ADR-0002 (単一モジュールと版方針)、android/ADR-0003 (material3 と ripple)、android/ADR-0007 (並べ替えは自前で作る)、core/ADR-0036 (既定の色はライト / ダーク 2 組)
+- android/ADR-0001 (LazyVerticalGrid 統一)、android/ADR-0002 (単一モジュールと版方針)、android/ADR-0003 (material3 と ripple)、android/ADR-0007 (並べ替えは自前で作る)、core/ADR-0036 (既定の色はライト / ダーク 2 組)、core/ADR-0040 (狭い中身は中央に置く)
 - android/ADR-0004 (行の高さ変化の補間)、android/ADR-0006 (差分の移動・挿入・削除を `animateItem` で見せる。0004 を一部改訂)、core/ADR-0015 (グループの宣言)、core/ADR-0016 (グループごとの区切り線)
 - core/ADR-0007、core/ADR-0011、core/ADR-0017 (固定中の見出しを安全領域の境目で止める)、core/ADR-0018 (端を表示中の端への挿入)、ios/ADR-0007

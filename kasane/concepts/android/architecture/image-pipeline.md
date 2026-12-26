@@ -68,6 +68,12 @@ Coil の `Precision.INEXACT` (要求の寸法以上なら再利用する。比�
 
 `KsImageSource.Resource` は Coil ではなく `painterResource` で描く。Coil 経由では必ず一瞬読み込み中を経由し、「リソースは読み込み中を経由しない」契約を満たせない。読めないリソース ID (存在しない・drawable ではない・XML の読み取り失敗) は debug で停止、release は警告ログと失敗表示 (core/ADR-0011)。この帰結として `KsImageCache.remove(Resource)` は no-op になる。
 
+### 代わりの表示は枠を広げずに中央へ置く (core/ADR-0040)
+
+利用者が渡した読み込み中・失敗の表示は、組み立てる入れ物の `contentAlignment` だけで枠の中央に置く。対象の入れ物は、`KsImage` の根・ローダーを通す経路の `BoxWithConstraints`・`KsDeferredNode` を載せる `Box` の 3 つで、どれかを漏らすと、その経路で出る表示だけが左上に寄る。中身を `fillMaxSize` の入れ物で包む形は採らない。大きさを与えていない `KsImage` では、枠の大きさが中身から決まっており、包むと枠が変わる。
+
+同梱の画像 (`KsImageSource.Resource`) そのものは、この寄せの対象にせず、枠の左上に置く (`Alignment.TopStart`)。画像が枠を埋めないのは、高さの上限が無く、最小の高さだけがある枠に置いたときである。
+
 ### 既定の表示の色は出す箇所で読み、描画部品は作り直さない (core/ADR-0036)
 
 読み込み中・失敗の既定の表示の色は `KsImageDefaults` がライト用とダーク用の値を持つ。画面の構成の夜間モード (`isSystemInDarkTheme()`) は、既定の表示を実際に出す箇所でだけ読む。1 つの `KsImage` が同時に出す既定の表示は 1 つなので読むのは画像ごとに高々 1 回で、表示を差し替えた `KsImage` は読まない。
@@ -94,4 +100,4 @@ Coil の `Precision.INEXACT` (要求の寸法以上なら再利用する。比�
 - [Android Compose ラッパー](compose-wrapper.md) — 先読み窓が観測するコレクション本体の部品構成と `KsGroupPlan` の写像
 - [iOS 画像の先読みと KsImage の実現](../../ios/architecture/image-pipeline.md) — 同じ契約の iOS 側の実現
 - android/ADR-0002 (版方針。Coil は利用者の compileSdk 要求を上げない 3.5.0 に固定)、android/ADR-0005 (アプリケーションコンテキストの捕捉)
-- core/ADR-0012 (Coil への直接依存と共有インスタンス)、core/ADR-0013・0014 (許容範囲の引き当て・任意キー)、core/ADR-0011 (不正入力)、core/ADR-0036 (既定の色はライト / ダーク 2 組)
+- core/ADR-0012 (Coil への直接依存と共有インスタンス)、core/ADR-0013・0014 (許容範囲の引き当て・任意キー)、core/ADR-0011 (不正入力)、core/ADR-0036 (既定の色はライト / ダーク 2 組)、core/ADR-0040 (代わりの表示は中央に置く)

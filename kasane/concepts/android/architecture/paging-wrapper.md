@@ -53,7 +53,7 @@ flowchart TD
 
 | 表示 | 置き方 |
 |---|---|
-| 次のページの失敗 / 終端 | フッターの枠 (`KsRootSlotKey.Footer` の全幅の項目) の中に `KsPagingFooterStack` で、利用者のフッターの上に置く。ページングを付けた一覧では利用者のフッターが無くても枠を置き、`KsGroupPlan` の行の数え方でも 1 行として数える |
+| 次のページの失敗 / 終端 | フッターの枠 (`KsRootSlotKey.Footer` の全幅の項目) の中に `KsPagingFooterStack` で、利用者のフッターの上に置く。幅より狭いフッターは、ページングを付けない一覧と同じく水平の中央に置く (core/ADR-0040)。ページングを付けた一覧では利用者のフッターが無くても枠を置き、`KsGroupPlan` の行の数え方でも 1 行として数える |
 | 次のページの読み込み中 | `BoxWithConstraints` の中でグリッドの前面 (`zIndex(1f)`) に `AnimatedVisibility` で重ね、`BottomCenter` から「`bottomOverlapPx` + 8dp」上げる。出入りは 200 ms のフェード。既定の表示は `CircularProgressIndicator` を 24dp・線 2.5dp に小さくしたもの |
 | 0 件の 3 つ | 項目の代わりに、全幅の lazy の項目 (`KsRootSlotKey.EmptyDisplay`) をヘッダーとフッターの枠の間に 1 つ置く。出す表示があるときだけ置く (`KsPaging.hasEmptyDisplay`)。位置の決め方は次の節 |
 
@@ -149,5 +149,5 @@ material3 1.4.0 の `PullToRefreshBox` には引っ張りを受け付けない�
 - [Android Compose ラッパー](compose-wrapper.md) — `KsGroupPlan`・端への挿入 (`KsPositionKeeper`)・`KsTopSafeArea`・スクロールインジケータ
 - [iOS ページングと Pull to Refresh の実現](../../ios/architecture/paging-engine.md) — 同じ契約の iOS 側の実現
 - core/ADR-0020 (発火の条件)、core/ADR-0021 (表示範囲の置き方)、core/ADR-0022 (待ち方)、core/ADR-0023 (Pull to Refresh)、core/ADR-0024 (6 つの表示)、core/ADR-0025 (重ねる表示と安全領域)
-- core/ADR-0039 (0 件の表示の置き場。0024・0025 を一部改訂)
+- core/ADR-0039 (0 件の表示の置き場。0024・0025 を一部改訂)、core/ADR-0040 (狭い中身は中央に置く)
 - core/ADR-0017 (安全領域)、android/ADR-0001 (LazyVerticalGrid 統一)、cross/ADR-0006 (性能の完了判定)
