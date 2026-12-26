@@ -64,6 +64,26 @@ final class KsRootSupplementaryHeightTests: XCTestCase {
         }
     }
 
+    func test配置や余白と同時にヘッダーの高さが変わっても表示位置を動かさない() async {
+        let spaced = KsCollectionLayout.list(rowSpacing: 8)
+        for (layout, top, offset) in [(spaced, CGFloat(0), CGFloat(0)), (spaced, 0, 20), (.list, 30, 0)] {
+            let label = "余白 \(top) / 表示位置 \(offset)"
+            let controller = makeController(header: 40)
+            let window = Support.show(controller, size: Self.size)
+            defer { window.isHidden = true }
+            await Support.waitForItems(50, in: controller)
+            Support.scroll(controller, to: offset)
+            await Support.settleLayout(controller)
+
+            controller.update(configuration: makeConfiguration(layout: layout, top: top) {
+                KsPagingFixedView(text: "ヘッダー", height: 140)
+            })
+            await Support.settleLayout(controller)
+            XCTAssertEqual(headerFrame(in: controller)?.height ?? -1, 140 + top, accuracy: 0.5, label)
+            XCTAssertEqual(controller.collectionView.contentOffset.y, offset, accuracy: 0.5, "表示位置が動いています (\(label))")
+        }
+    }
+
     func test画面の外のヘッダーの高さが変わっても見えている先頭の行を保つ() async {
         let controller = makeController(header: 40)
         let window = Support.show(controller, size: Self.size)
@@ -208,16 +228,48 @@ final class KsRootSupplementaryHeightTests: XCTestCase {
                 await Support.scrollToBottom(controller)
             }
 
-            for height in [140.0, 60, 300] {
+            func frameHeight() -> CGFloat {
+                (usesFooter ? Support.rootFooterFrame(in: controller) : headerFrame(in: controller))?.height ?? -1
+            }
+            for round in 1...24 {
+                let height: CGFloat = round.isMultiple(of: 2) ? 60 : 140
                 model.height = height
                 await Support.waitUntil(
-                    "内側の変化への追従 (フッター \(usesFooter))",
-                    value: { (usesFooter ? Support.rootFooterFrame(in: controller) : self.headerFrame(in: controller))?.height ?? -1 }
+                    "内側の変化への追従 (フッター \(usesFooter)、\(round) 回目)",
+                    value: frameHeight
                 ) {
                     abs($0 - height) < 0.5
                 }
+                // 1 度追従しなくなったら、残りの回も期限まで待つことになるため、そこでやめる。
+                guard abs(frameHeight() - height) < 0.5 else { return }
             }
         }
+    }
+
+    func test更新がくり返し届いても高さの変化に追従し続ける() async {
+        // 包む側のビューの測定は、更新が重なると前の高さを返し続けることがある (iOS 27.0)。
+        let controller = makeController(header: 40)
+        let window = Support.show(controller, size: Self.size)
+        defer { window.isHidden = true }
+        await Support.waitForItems(50, in: controller)
+        await Support.settleLayout(controller)
+
+        for round in 1...20 {
+            let height: CGFloat = round.isMultiple(of: 2) ? 40 : 140
+            controller.update(configuration: makeConfiguration(header: height))
+            controller.collectionView.layoutIfNeeded()
+            await Support.yield(for: .milliseconds(20))
+            XCTAssertEqual(headerFrame(in: controller)?.height ?? -1, height, accuracy: 0.5, "\(round) 回目の変化に追従していません")
+        }
+        // 高さの変わらない更新だけが重なった後の変化にも追従すること。
+        for _ in 0..<30 {
+            controller.update(configuration: makeConfiguration(header: 40))
+            controller.collectionView.layoutIfNeeded()
+            await Support.yield(for: .milliseconds(20))
+        }
+        controller.update(configuration: makeConfiguration(header: 140))
+        await Support.settleLayout(controller)
+        XCTAssertEqual(headerFrame(in: controller)?.height ?? -1, 140, accuracy: 0.5, "変わらない更新の後の変化に追従していません")
     }
 
     func test高さが変わらない更新では測り直さない() async {

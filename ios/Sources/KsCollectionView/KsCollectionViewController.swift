@@ -35,11 +35,13 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     }
     // 控えた位置。`offsetFromTop` は表示範囲の上端 (固定中のグループの見出しが上端を覆っていれば
     // その下端) からの距離で、`belowPinnedHeader` は控えたときに固定中の見出しが上端を覆っていたか。
+    // `visibleRootHeader` は、控えたときに見えていたルートのヘッダーの高さ (`rootHeaderHeight` を参照)。
     private var pendingAnchor: (
         identifier: AnyHashable,
         offsetFromTop: CGFloat,
         belowPinnedHeader: Bool,
-        previousOrder: [AnyHashable]
+        previousOrder: [AnyHashable],
+        visibleRootHeader: (height: CGFloat, includesPadding: Bool)?
     )?
     // 控えた位置の世代。位置を控え直すたびに増える。遅らせた復元にはこの番号を持たせ、
     // 番号が変わっていたら (別の経路が控え直したか、控えが捨てられたら) その復元は捨てる。
@@ -298,7 +300,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         // layout 値と contentPadding のいずれかが変わったらアンカーを控える。
         let layoutChanged = previousLayout != configuration.layout || previousPadding != configuration.contentPadding
         if layoutChanged {
-            captureAnchor()
+            captureAnchor(tracksVisibleRootHeader: true)
         }
 
         self.configuration = configuration
@@ -1564,7 +1566,9 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // 固定中のグループの見出しが上端を覆っているときは、オフセットを見出しの下端から測る。
     // 復元は新しい items の適用とレイアウトの確定が済んでから行う。
     // 旧順序は、アンカー自身が同時に削除されたときの近傍解決に使う。
-    private func captureAnchor() {
+    // `tracksVisibleRootHeader` を渡すと、見えているルートのヘッダーの高さも控える。同じ更新でヘッダーの中身の
+    // 高さが変わったとき、その差の分は表示位置ではなく下の行を動かすため。
+    private func captureAnchor(tracksVisibleRootHeader: Bool = false) {
         guard
             let identifier = leadingVisibleID(),
             let indexPath = dataSource.indexPath(for: KsItemIdentifier(identifier)),
@@ -1577,9 +1581,33 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             identifier,
             attributes.frame.minY - collectionView.bounds.minY - coverage,
             coverage > 0,
-            appliedIdentifiers.map(\.value)
+            appliedIdentifiers.map(\.value),
+            tracksVisibleRootHeader ? visibleRootHeader() : nil
         )
         anchorGeneration &+= 1
+    }
+
+    // 見えているルートのヘッダーの高さ。コンテンツの先頭を表示しているときは上の内側余白を含める (余白が
+    // 変わっても先頭を表示したままにする)。先頭でなければ余白を除く (余白の変化では見えている行を保つ)。
+    private func visibleRootHeader() -> (height: CGFloat, includesPadding: Bool)? {
+        guard let frame = rootHeaderFrame(), !isAboveVisibleRect(frame) else { return nil }
+        let isAtContentTop = collectionView.contentOffset.y + collectionView.adjustedContentInset.top < 1
+        guard let height = rootHeaderHeight(includesPadding: isAtContentTop) else { return nil }
+        return (height, isAtContentTop)
+    }
+
+    // ルートのヘッダーの枠の高さ。`includesPadding` が false なら、枠の中に入る上の内側余白を除く。
+    private func rootHeaderHeight(includesPadding: Bool) -> CGFloat? {
+        rootHeaderFrame().map { $0.height - (includesPadding ? 0 : configuration.contentPadding.top) }
+    }
+
+    // ルートのヘッダーの枠の位置。ヘッダーの宣言が無ければ、余白の分の空白だけが置かれていても nil を返す。
+    private func rootHeaderFrame() -> CGRect? {
+        guard configuration.header != nil else { return nil }
+        return collectionView.collectionViewLayout.layoutAttributesForSupplementaryView(
+            ofKind: KsSupplementaryKind.rootHeader,
+            at: IndexPath(index: 0)
+        )?.frame
     }
 
     // 控えた位置を捨てる。世代を進めることで、遅らせてある復元もこの控えを戻さなくなる。
@@ -1655,6 +1683,11 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             if headerHeight > 0 {
                 offsetFromTop = max(0, offsetFromTop) + pinnedGroupHeaderTopInset + headerHeight
             }
+        }
+        // 控えたときに見えていたルートのヘッダーの高さが変わっていれば、その差の分だけ行を動かす。
+        if let header = anchor.visibleRootHeader,
+           let height = rootHeaderHeight(includesPadding: header.includesPadding) {
+            offsetFromTop += height - header.height
         }
         collectionView.setContentOffset(
             CGPoint(

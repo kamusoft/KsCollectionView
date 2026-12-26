@@ -62,15 +62,30 @@ internal final class KsHostingSupplementaryView: UICollectionReusableView {
         hostedView = view
     }
 
-    // 今の中身で決まる枠の高さを、中身を外さずに測る。中身を差し替えても、ホスティングビューは差し替える前の
-    // 大きさを返し続けるため、測る前に大きさの控えを捨てさせる。中身を載せていなければ nil を返す。
-    func measuredHeight() -> CGFloat? {
-        guard let hostedView else { return nil }
-        // 載せたばかりの中身は幅が決まっておらず、折り返す文を 1 行の高さで測ってしまうため、先に幅を決める。
-        if hostedView.bounds.width != bounds.width {
-            layoutIfNeeded()
+    // 枠の大きさは、中身のホスティングビューに直接測らせる。自分の制約を解かせて測ると、中身を差し替えても前の
+    // 大きさの控えが返り、控えを捨てさせても、更新が重なると前の大きさのまま固まることがある (iOS 27.0)。
+    override func systemLayoutSizeFitting(
+        _ targetSize: CGSize,
+        withHorizontalFittingPriority horizontalFittingPriority: UILayoutPriority,
+        verticalFittingPriority: UILayoutPriority
+    ) -> CGSize {
+        guard let hostedView else {
+            return super.systemLayoutSizeFitting(
+                targetSize,
+                withHorizontalFittingPriority: horizontalFittingPriority,
+                verticalFittingPriority: verticalFittingPriority
+            )
         }
-        hostedView.invalidateIntrinsicContentSize()
+        return hostedView.systemLayoutSizeFitting(
+            targetSize,
+            withHorizontalFittingPriority: horizontalFittingPriority,
+            verticalFittingPriority: verticalFittingPriority
+        )
+    }
+
+    // 今の中身で決まる枠の高さを、中身を外さずに測る。中身を載せていなければ nil を返す。
+    func measuredHeight() -> CGFloat? {
+        guard hostedView != nil else { return nil }
         let attributes = UICollectionViewLayoutAttributes()
         attributes.frame = CGRect(origin: .zero, size: bounds.size)
         return preferredLayoutAttributesFitting(attributes).size.height
