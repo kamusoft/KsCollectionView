@@ -25,3 +25,15 @@ references/ なし。
 |---|---|---|
 | 狭いヘッダー・見出し・フッター (通常) | `mock/approved-narrow-header-normal.png` | `mock/narrow-header.html` |
 | 画像の代わりの表示 (読み込み中と失敗) | `mock/approved-image-slot-loading-and-failure.png` | `mock/image-slot.html` |
+
+## 照合結果
+
+verification/ の各画像と承認モックの approved-*.png を照合し 2026-12-26 自動照合 (ksn-autopilot、オーナー未確認)。
+
+| 画面と状態 | Android | 判定 |
+|---|---|---|
+| 狭いヘッダー・見出し・フッター (通常) | `verification/after-narrow-header-normal.png` | 一致。見出しの帯はモックより約 4dp 高い (利用者の中身の文字の行の高さの差で、置き場には関わらない) |
+| 画像の代わりの表示 (読み込み中と失敗) | `verification/after-image-slot-loading-and-failure.png` | 一致。読み込み中の印は標準の部品で、弧の長さは回転の途中で変わる |
+
+- 修正前の同じ画面: `verification/before-narrow-header-normal.png`・`verification/before-image-slot-loading-and-failure.png` (左端・左上に寄る)。項目の行・画像の枠の位置と大きさは前後で同じ
+- 照合用の画面はモックと同じ中身を一時的に Sample へ差し込んだもので、撮影の後に戻した。見出しの帯は、中身の幅を文字の幅のままにするため、帯の色だけを中身の外まで描いた
