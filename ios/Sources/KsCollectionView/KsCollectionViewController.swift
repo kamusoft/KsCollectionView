@@ -2246,7 +2246,10 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
                 self?.returnToContentBottomIfBeyond()
             }
         }
-        let frame = CGRect(x: 0, y: placement.displayTop, width: bounds.width, height: displayHeight)
+        // 真ん中が画素の境目に乗らないと文字がにじむため、画素の単位に丸める。
+        let scale = max(1, traitCollection.displayScale)
+        let top = (placement.displayTop * scale).rounded() / scale
+        let frame = CGRect(x: 0, y: top, width: bounds.width, height: displayHeight)
         if placeholder.frame != frame {
             placeholder.frame = frame
         }

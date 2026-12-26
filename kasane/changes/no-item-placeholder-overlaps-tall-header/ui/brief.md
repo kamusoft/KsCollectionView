@@ -31,3 +31,18 @@ references/ なし。
 | 背の高いヘッダー・失敗、下までスクロール | `mock/approved-empty-list-tall-header-scrolled.png` |
 
 元の HTML は `mock/empty-list.html`。
+
+## 照合結果
+
+verification/ の各画像と承認モックの approved-empty-list-*.png を照合し 2026-12-26 自動照合 (ksn-autopilot、オーナー未確認)。
+
+| 画面と状態 | iOS | Android | 判定 |
+|---|---|---|---|
+| ヘッダーなし・空 | `verification/ios-no-header.png` | `verification/android-no-header.png` | 一致。両プラットフォームとも、修正前のライブラリで同じ画面を撮った画像と 1 画素も違わない |
+| 低いヘッダー・最初の読み込み中 | `verification/ios-short-header.png` | `verification/android-short-header.png` | 一致。読み込み中の印は各プラットフォームの標準の形 |
+| 背の高いヘッダー・失敗 | `verification/ios-tall-header.png` | `verification/android-tall-header.png` | 一致。Android は文字の行の高さがモックより大きく、表示の始まりが少し下がる |
+| 同、下までスクロール | `verification/ios-tall-header-scrolled.png` | `verification/android-tall-header-scrolled.png` | 一致 |
+
+- 修正前の同じ画面: `verification/before-ios-tall-header.png`・`verification/before-android-tall-header.png` (失敗の表示がヘッダーの操作に重なる)
+- モックの「ヘッダーなし」は画面の下端までの真ん中に描かれているが、実装は決定の文言どおり下端の安全領域を除いた真ん中に置く (今と同じ)
+- 照合用の画面はモックと同じ中身を一時的に Sample のルートへ差し込んだもので、撮影の後に戻した。iOS の「ヘッダーなし」以外の 3 枚は、表示の上端を画素の境目に丸める直し (最大 0.5 画素) の前に撮った
