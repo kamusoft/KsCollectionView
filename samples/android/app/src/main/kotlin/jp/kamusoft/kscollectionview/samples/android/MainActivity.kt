@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 
 /**
  * Sample の入口。
@@ -29,6 +30,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 画面を端まで広げ、ステータスバーのアイコンの明暗をこの Activity の表示モードから決めさせる。
+        // 表示モードには選んだ外観を上書きしてあるため、端末の表示モードと逆の外観でもアイコンは読める。
+        // OS の部品は塗り替えないため、バーの色は渡さない。
+        enableEdgeToEdge()
         // 画像の読み込みを観測できる構成では、最初の読み込みより前に観測を仕込む。
         // 配布する構成では何も起きない。
         installImageLoadingObserver()
