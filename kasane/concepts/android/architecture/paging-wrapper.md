@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Android ページングと Pull to Refresh の実現
-description: ページングと Pull to Refresh の契約を Compose ラッパーの上で実現する部品 (KsPagingRequester・重ねる表示・Modifier.pullToRefresh と KsPullRefresh) の責務境界と、実測で確かめた罠対策
+description: ページングと Pull to Refresh の契約を Compose ラッパーの上で実現する部品 (KsPagingRequester・重ねる表示・0 件の表示の項目・Modifier.pullToRefresh と KsPullRefresh) の責務境界と、実測で確かめた罠対策
 tags: [architecture, compose, paging, pull-to-refresh]
 timestamp: 2026-09-29
 ---
@@ -19,8 +19,8 @@ flowchart TD
     PULL["Modifier.pullToRefresh + KsPullRefresh<br/>引っ張りの受け付けとインジケータの出し分け"]
     KEEP["KsPositionKeeper<br/>差し替えの直前の状態で表示範囲を補う"]
     BWC["BoxWithConstraints (一覧の根)"]
-    GRID["LazyVerticalGrid<br/>フッターの枠に失敗・終端の表示 (KsPagingFooterStack)"]
-    OVER["グリッドの前面に重ねる表示<br/>0 件の表示 (真ん中) / 次のページの読み込み中 (下端)<br/>/ PullToRefreshDefaults.Indicator (上端)"]
+    GRID["LazyVerticalGrid<br/>フッターの枠に失敗・終端の表示 (KsPagingFooterStack)<br/>0 件なら項目の代わりに 0 件の表示 (KsEmptyDisplay.kt)"]
+    OVER["グリッドの前面に重ねる表示<br/>次のページの読み込み中 (下端)<br/>/ PullToRefreshDefaults.Indicator (上端)"]
 
     KCV --> PAGE -- layoutInfo を読む --> GRID
     KCV --> KEEP -- 位置を要求する --> GRID
@@ -35,9 +35,10 @@ flowchart TD
 |---|---|
 | `KsPagingRequester` / `KsPagingItemsVersion` (`KsPagingRequester.kt`) | 発火の式・しきい値の検査・待ち方の控え・再試行・取り消しを、UI から切り離して持つ。配列の版は、配列の参照が変わった回だけ中身を比べて進める |
 | `KsPaging` / `KsPagingDisplay` (`KsPaging.kt` / `KsPagingDisplay.kt`) | ページングの設定の公開型と、状態と 0 件かどうかから出す表示を決める内部の列挙。失敗・終端の表示は `KsPagingFooterStack` でフッターの枠の中に置く |
+| `KsEmptyDisplayPlacement` / `KsEmptyDisplayMetrics` / `KsRootSlotHeights` (`KsEmptyDisplay.kt`) | 0 件の表示の置き場。順に、位置と高さの計算、一覧の大きさ・余白・安全領域からの材料集めと行の並べ方、最後に測ったヘッダー / フッターの高さの控え (下記) |
 | `KsPullRefresh` (`KsPullRefresh.kt`) | 引っ張って始めた取り直しの進み具合と、インジケータを出すかどうか (core/ADR-0023)。取り直しの世代を持ち、取り消した処理が後から終わっても、世代の番号で見分けて後の取り直しの印を下ろさない |
 | `ksBlockingTouches` | 差し替えた「次のページの読み込み中」の表示の範囲で、下の項目へのタップを止め、範囲から始めた縦のドラッグを一覧のスクロールに渡す (下記) |
-| `KsPositionKeeper` | 端への挿入の判定 (`keepEdge`) に、差し替えの直前のページングの状態と Pull to Refresh の取り直しの間かを足す (下記) |
+| `KsPositionKeeper` | 端への挿入の判定 (`keepEdge`) に、差し替えの直前のページングの状態と Pull to Refresh の取り直しの間かを足す。0 件の一覧での位置も補う (下記) |
 | `KsTopSafeArea` | 上端・下端の安全領域との重なり (`overlapPx` / `bottomOverlapPx`) を、インジケータ・0 件の表示・次のページの読み込み中の位置に使う (下記) |
 
 ## 保証すること (実測で確かめた罠対策)
@@ -48,15 +49,34 @@ flowchart TD
 
 状態・しきい値・配列の版・処理の実行中の印 (`KsPagingRequester.isRunning` は snapshot state) も同じ流れの入力にしているため、スクロールに加えて、配列・状態・しきい値の変化と処理の終わりで判定し直す。並べ替えで配列を保留している間 (`KsReorderController.isHolding`) も同じ流れの入力で、その間は判定の材料を返さず、保留を終えたときに判定し直す (core/ADR-0034。[Android 並べ替えの実現](reorder-wrapper.md))。状態と配列の版は、判定とは別に毎回のコンポジションの `SideEffect` で requester に知らせ、待ち方の控えを捨てる機会を逃さない。ページングを付けていない一覧では観測しない。
 
-### 表示の置き場 (core/ADR-0024)
+### 表示の置き場 (core/ADR-0024・0039)
 
 | 表示 | 置き方 |
 |---|---|
-| 次のページの失敗 / 終端 | フッターの枠 (`KsRootSlotKey.Footer` の全幅の項目) の中に `KsPagingFooterStack` で、利用者のフッターの上に置く。ページングを付けた一覧では利用者のフッターが無くても枠を置き、`KsGroupPlan` の行の数え方でも 1 行として数える |
+| 次のページの失敗 / 終端 | フッターの枠 (`KsRootSlotKey.Footer` の全幅の項目) の中に `KsPagingFooterStack` で、利用者のフッターの上に置く。幅より狭いフッターは、ページングを付けない一覧と同じく水平の中央に置く (core/ADR-0040)。ページングを付けた一覧では利用者のフッターが無くても枠を置き、`KsGroupPlan` の行の数え方でも 1 行として数える |
 | 次のページの読み込み中 | `BoxWithConstraints` の中でグリッドの前面 (`zIndex(1f)`) に `AnimatedVisibility` で重ね、`BottomCenter` から「`bottomOverlapPx` + 8dp」上げる。出入りは 200 ms のフェード。既定の表示は `CircularProgressIndicator` を 24dp・線 2.5dp に小さくしたもの |
-| 0 件の 3 つ | グリッドの前面 (`zIndex(1f)`) に `matchParentSize` の箱を重ね、`ksExcludingVerticalSafeArea` で上下の安全領域を除いた範囲の中央に置く。箱自体はタッチを受けない |
+| 0 件の 3 つ | 項目の代わりに、全幅の lazy の項目 (`KsRootSlotKey.EmptyDisplay`) をヘッダーとフッターの枠の間に 1 つ置く。出す表示があるときだけ置く (`KsPaging.hasEmptyDisplay`)。位置の決め方は次の節 |
 
-消えるフェードの間も同じ表示を描き続けるため、表示の中身は `rememberUpdatedState` で最後の中身を持つ。専用の lazy の項目を足さずフッターの枠に置くのは、既存の数え方を変えずに済むためである。足すと、`KsGroupPlan` が持つ全件数と行の数、項目の種類 (contentType) の見積もり、構成表が等しいかの比較とそれを使う remember のキーを直す必要があり、`KsRootSlotKey` が Header / Footer の 2 値だけを持つ前提も崩れる。
+次のページの読み込み中は、消えるフェードの間も同じ表示を描き続けるため、表示の中身を `rememberUpdatedState` で最後の中身のまま持つ。
+
+失敗と終端に専用の lazy の項目を足さずフッターの枠に置くのは、既存の数え方を変えずに済むためである。lazy の項目を 1 つ足すと、`KsGroupPlan` が持つ全件数と行の数、項目の種類 (contentType) の見積もり、構成表が等しいかの比較とそれを使う remember のキーを、すべて合わせる必要がある。
+
+0 件の表示だけは、この手間を払って専用の項目にしている (`KsGroupPlan.hasEmptyDisplay`)。フッターの枠の中に入れると、項目が届いたときに枠が縮み、下端にあった利用者のフッターがいったんヘッダーのすぐ下へ飛んでから下へ流れるためである。
+
+### 0 件の表示の位置は、行の並べ方で決める (core/ADR-0039)
+
+`LazyVerticalGrid` は、中身の全体が表示範囲に収まるときだけ `verticalArrangement` に行の高さと全体の高さを渡し、行の位置を決めさせる。0 件の表示を出している間は `KsEmptyDisplayMetrics.arrangement` を渡し、フッターを下端に、表示を、上下の安全領域を除いた残りの場所の真ん中に置く。収まらないときは呼ばれず、上から順に並ぶ。ヘッダーもフッターも無い一覧で表示が収まるときだけは、項目を `contentPadding` の内側いっぱいの高さにし、その中で表示をずらして安全領域の間の真ん中に置く。`contentPadding` で位置が動かないようにするためである。残りの高さをヘッダーとフッターの高さから求めて項目の高さにする形は採らない。フッターは 0 件の表示より後に測られるため、開いた直後に 1 フレームずれて見える。
+
+表示の中身は一覧の幅いっぱいで測る。渡す高さの上限は次のとおり。
+
+| 中身 | 高さの上限 |
+|---|---|
+| 自然な高さが分かる | 残りの高さと自然な高さの大きいほう。広がる中身は残りにちょうど収まり、高い中身は切り詰めずに一覧ごとスクロールする |
+| 自然な高さが分からない (`BoxWithConstraints`・`LazyColumn` など。測る前に高さを問い合わせると例外になる) | 残りの高さ。残りが安全領域を除いた高さの半分に満たなければ、安全領域を除いた高さ |
+
+上限を無しにしないのは、縦にスクロールする中身が高さの上限を必要とするためである。「残りの高さ」は、見えている範囲の高さから、ヘッダーとフッター・上下の `contentPadding`・無い側の安全領域のはみ出す分を引いた高さ (どちらも無い一覧では、安全領域を除いた高さ) で、`KsRootSlotHeights` が控えたヘッダー / フッターの最後の高さから求める。フッターがまだ測られていない間は 1 ピクセルを空けておく。空けないと、フッターが組み立てられず、高さが分からないままになる。
+
+0 件のまま状態だけが変わった回は、フッターの配置のアニメーションを止めて (`placesImmediately`) 新しい場所へすぐに移す。`animateItem` を外さず動きだけを止めるのは、外すと次の差し替えで前の位置を使えなくなるためである。
 
 ### 重ねた表示から始めたドラッグは一覧へ渡す
 
@@ -66,15 +86,24 @@ flowchart TD
 
 ### 差し替えの位置の保ち方にページングの状態を足す (core/ADR-0021)
 
-端への挿入は、`KsPositionKeeper.onUpdate` が配列の参照が変わった回に `keepEdge` で判定して補う ([Android Compose ラッパー](compose-wrapper.md) の「端を表示中の端への挿入は位置を補う」)。`onUpdate` は前回の配列と同じく前回のページングの状態を控え、`keepEdge` が次の条件を先に見る。
+端への挿入は、`KsPositionKeeper.onUpdate` が配列の参照が変わった回に `keepEdge` で判定して補う ([Android Compose ラッパー](compose-wrapper.md) の「端を表示中の端への挿入は位置を補う」)。`onUpdate` は前回の配列と同じく前回のページングの状態と構成表を控え、`keepEdge` が次の条件を先に見る。
 
 | 条件 | 補い方 |
 |---|---|
 | Pull to Refresh の取り直しの間、または直前の状態が取り直し中 | 位置によらず `requestScrollToItem(0)` で先頭を要求する |
-| ページングを付けた一覧で、0 件から項目が届いた | 先頭を要求する。0 件でもフッターの枠を置くため、既定の位置の保ち方では表示範囲の先頭にあった枠を保とうとして、届いた最初のページの末尾に着地する |
+| ページングを付けた一覧で、0 件から項目が届いた | 先頭を表示していれば先頭を要求する。直前が終端で末尾を表示していれば末尾へ送る。どちらでもなければ位置を保つ。ヘッダーが見えていれば既定の保ち方のままで足り、ヘッダーの下までスクロールしていれば、ヘッダーの下端からの長さを項目の先頭からの位置に直して要求する。補わないと、既定の保ち方が先頭に見えていた 0 件の表示やフッターの枠を保とうとして、届いた最初のページの末尾に着地する |
 | 末尾を表示中の末尾への挿入で、直前の状態が終端以外 | 末尾へ送らない。見えている先頭の項目を保つ既定のままにし、届いたページは今の位置の下に現れる |
 
-判定は配列の参照が変わった回だけ行うため、取り直しが失敗して VM が同じ配列のまま状態を戻したときは位置を動かさない (取り直しの間に下へスクロールしていればその位置に残る。iOS との差として受け入れた)。
+0 件のまま表示を出し入れした・入れ替えた回も、`onUpdate` が位置を補う。先頭に見えているのがフッターの枠だと、既定の保ち方では、表示の高さが変わった分だけ位置がずれるためである。
+
+| 0 件のままの更新 | 補い方 |
+|---|---|
+| ヘッダーの下までスクロールしていて、表示が現れた・消えた | ヘッダーの下端からの長さを保つ位置を要求する |
+| 先頭に見えているのがフッターの枠で、表示が別の状態のものに入れ替わった | 同上 |
+| 先頭を表示していて、表示が現れた | 先頭を要求する。ヘッダーの無い一覧では、先頭に見えているのがフッターの枠 (宣言が無くても高さ 0 で置く) になる。要求しないと、一覧に収まらない高さの表示が末尾寄りから見える |
+| 上のどれでもない | 要求しない。位置の要求は進行中のスクロールを止める |
+
+`keepEdge` の判定は配列の参照が変わった回だけ行うため、取り直しが失敗して VM が同じ配列のまま状態を戻したときは位置を動かさない (取り直しの間に下へスクロールしていればその位置に残る。iOS との差として受け入れた)。
 
 ### Pull to Refresh は引っ張りの修飾とインジケータを別に組む (core/ADR-0023)
 
@@ -84,7 +113,7 @@ material3 1.4.0 の `PullToRefreshBox` には引っ張りを受け付けない�
 
 取り直しの処理の中で書き換えた状態は、処理が終わった時点ではまだコンポジションに届いていない。そのためインジケータを消すかどうかは、処理の終わりを反映したコンポジションの `SideEffect` で `KsPullRefresh.finishIfDone` が決める。位置の保ち方 (`KsPositionKeeper`) に渡す「取り直しの間か」は、同じコンポジションで `finishIfDone` がインジケータを消す前の値を控えて渡す。そのため、取り直しの終わりと同じ回に届いた差し替えも、取り直しの間の差し替えとして先頭から表示される。
 
-### 重ねる表示の安全領域 (core/ADR-0025)
+### ページングの表示の安全領域 (core/ADR-0025・0039)
 
 `KsTopSafeArea.bottomOverlapPx` は、上端の `overlapPx` と同じ求め方で下端の重なりを求める。祖先が消費した分を除いた insets の下端と、コレクションの下端を、どちらもウィンドウの座標で突き合わせる。`ComposeView` を画面の一部に置き、その下端がウィンドウの下端に届かない置き方では、重なりは 0 になる。0 件の表示は上下の両方を、次のページの読み込み中は下端を使う。
 
@@ -96,7 +125,8 @@ material3 1.4.0 の `PullToRefreshBox` には引っ張りを受け付けない�
 
 - Pull to Refresh を `PullToRefreshBox` で組まない。追加読み込みの間に引っ張りを止められない (上記)。
 - 一覧に重ねた表示でタップを止めるのに、`pointerInput` だけを付けない。範囲から始めたドラッグで一覧が動かない。`scrollable` を付けるときは、端の効果とドラッグの知らせを一覧と共有する (上記)。
-- ページングの表示のために専用の lazy の項目を足さない。`KsGroupPlan` の数え方とキーの前提が崩れる (上記)。
+- 失敗・終端の表示のために専用の lazy の項目を足さない。足すなら、0 件の表示と同じく `KsGroupPlan` の数え方と比較のすべてに含める (上記)。
+- 0 件の表示をグリッドの前面に重ねる形に戻さない。ヘッダーの操作や知らせを隠す (core/ADR-0039)。
 - インジケータを消す判定を、取り直しの処理が終わった直後の coroutine の中で行わない。処理の中で書き換えた状態がまだコンポジションに届いておらず、古い状態で判定してしまう (上記)。
 
 ## 性能
@@ -119,4 +149,5 @@ material3 1.4.0 の `PullToRefreshBox` には引っ張りを受け付けない�
 - [Android Compose ラッパー](compose-wrapper.md) — `KsGroupPlan`・端への挿入 (`KsPositionKeeper`)・`KsTopSafeArea`・スクロールインジケータ
 - [iOS ページングと Pull to Refresh の実現](../../ios/architecture/paging-engine.md) — 同じ契約の iOS 側の実現
 - core/ADR-0020 (発火の条件)、core/ADR-0021 (表示範囲の置き方)、core/ADR-0022 (待ち方)、core/ADR-0023 (Pull to Refresh)、core/ADR-0024 (6 つの表示)、core/ADR-0025 (重ねる表示と安全領域)
+- core/ADR-0039 (0 件の表示の置き場。0024・0025 を一部改訂)、core/ADR-0040 (狭い中身は中央に置く)
 - core/ADR-0017 (安全領域)、android/ADR-0001 (LazyVerticalGrid 統一)、cross/ADR-0006 (性能の完了判定)

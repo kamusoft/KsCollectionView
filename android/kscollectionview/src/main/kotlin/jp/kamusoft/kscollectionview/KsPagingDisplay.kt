@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.dp
  *
  * 項目があるときの次のページの読み込み中 (`AppendingIndicator`) は一覧の見えている範囲の下端に止めて
  * 重ね、失敗と終端 (`*Footer`) は最後の項目の後ろ・ルートのフッターの前に、0 件のときの 3 つ
- * (`*Placeholder`) は一覧の見えている範囲の真ん中に出す。
+ * (`*Placeholder`) は項目の代わりに、ルートのヘッダーとフッターの間に出す (core/ADR-0039)。
  */
 internal enum class KsPagingDisplay {
     /** 次のページの読み込み中。見えている範囲の下端に止めて重ねる。 */
@@ -60,7 +60,7 @@ internal enum class KsPagingDisplay {
 }
 
 /**
- * 既定の読み込み中の表示 (0 件のときの真ん中)。標準の不定の読み込み中の表示をそのまま使い、文言・
+ * 既定の読み込み中の表示 (0 件のとき)。標準の不定の読み込み中の表示をそのまま使い、文言・
  * 大きさはテーマの既定に任せる (core/ADR-0024)。色は [color] で描き、null ならテーマの既定 (primary) に
  * 任せる (core/ADR-0035)。
  */
@@ -91,14 +91,14 @@ internal fun KsPagingAppendingIndicatorDefault(color: Color?) {
 
 /**
  * ページングを付けた一覧のフッターの枠の中身。ページングの表示を上、利用者のフッターを下に縦に並べる。
- * ページングの表示は全幅で横方向の中央に揃える。どちらも無いときは高さを持たない。
+ * どちらも横方向の中央に揃える。どちらも無いときは高さを持たない。
  */
 @Composable
 internal fun KsPagingFooterStack(
     paging: (@Composable () -> Unit)?,
     footer: (@Composable () -> Unit)?,
 ) {
-    Column(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         if (paging != null) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) { paging() }
         }

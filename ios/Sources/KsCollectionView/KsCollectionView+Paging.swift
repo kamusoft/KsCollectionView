@@ -28,10 +28,15 @@ extension KsCollectionView {
     /// `onLoadMore` は一覧の表示の中で実行され、一覧が画面から取り除かれると取り消されます。
     /// 画面を閉じても続けたい読み込みは、呼び出し側のモデルの中で始めてください。
     ///
-    /// 状態が ``KsPagingState/appending`` の間は一覧の見えている範囲の下端に、項目が 1 件も無い間は一覧の
-    /// 真ん中に、標準の読み込み中の表示が出ます。失敗・終端・空の表示は、既定では何も出ません。
+    /// 状態が ``KsPagingState/appending`` の間は一覧の見えている範囲の下端に、項目が 1 件も無い間は項目の
+    /// 代わりに、標準の読み込み中の表示が出ます。失敗・終端・空の表示は、既定では何も出ません。
     /// 表示は ``pagingAppendingIndicator(_:)`` などで差し替えられます。標準の読み込み中の表示の色は
     /// ``loadingIndicatorColor(_:)`` で指定できます。
+    ///
+    /// 項目が 1 件も無いときの表示 (読み込み中・失敗・空) は、一覧のヘッダーとフッターの間に、中身の一部として
+    /// 置きます。残りの高さがあればその真ん中に出て、フッターは見えている範囲の下端まで下がります。足りなければ
+    /// ヘッダーのすぐ下に出て、中身と一緒にスクロールします。ヘッダーもフッターも無い一覧では、上下の安全領域を
+    /// 除いた見えている範囲の真ん中に出ます。
     ///
     /// 取り直しの結果は、コンテンツの先頭から表示します。
     ///
@@ -105,7 +110,7 @@ extension KsCollectionView {
     }
 
     /// 項目が 1 件も無く、状態が ``KsPagingState/appending`` か ``KsPagingState/refreshing`` のときに、
-    /// 一覧の真ん中へ出す表示を差し替えます。
+    /// 項目の代わりに出す表示を差し替えます。
     ///
     /// 差し替えない場合は、標準の読み込み中の表示が出ます。その色は ``loadingIndicatorColor(_:)`` で
     /// 指定でき、差し替えた表示には効きません。何も出したくない場合は `EmptyView()` を返してください。
@@ -117,7 +122,7 @@ extension KsCollectionView {
         return copy
     }
 
-    /// 項目が 1 件も無く、状態が ``KsPagingState/failed`` のときに一覧の真ん中へ出す表示を設定します。
+    /// 項目が 1 件も無く、状態が ``KsPagingState/failed`` のときに項目の代わりに出す表示を設定します。
     ///
     /// クロージャには、次のページを頼み直す再試行の操作が渡されます。Pull to Refresh を付けていても、
     /// 再試行で呼ばれるのは次のページを読み込む処理です。設定しない場合は何も出ません。
@@ -129,7 +134,7 @@ extension KsCollectionView {
         return copy
     }
 
-    /// 項目が 1 件も無く、状態が ``KsPagingState/endReached`` のときに一覧の真ん中へ出す表示を設定します。
+    /// 項目が 1 件も無く、状態が ``KsPagingState/endReached`` のときに項目の代わりに出す表示を設定します。
     /// 設定しない場合は何も出ません。
     public func pagingEmptyPlaceholder<Content: View>(
         @ViewBuilder _ content: @escaping () -> Content

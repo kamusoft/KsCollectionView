@@ -1,7 +1,7 @@
 ---
 id: 0039
 title: 項目が 0 件のときの表示は、見えている範囲の真ん中に重ねず、ヘッダーとフッターの間に中身の一部として置く
-status: proposed
+status: accepted
 date: 2026-12-26
 amends: 0024, 0025
 ---
@@ -44,5 +44,7 @@ core/ADR-0024 の決定のうち「項目が 1 件もないときの 3 つは一
 
 - 前提 (Context) が崩れたとき
 
-出典: kasane/changes/no-item-placeholder-overlaps-tall-header/exploration.md (決定事項) / kasane/changes/archive/2026-09-29-paging-state-machine/design.md (Decision 3: 項目が 0 件のときの表示の置き場)
-関連: core/ADR-0006 (ルートのヘッダー / フッターと内側余白の置き場)
+出典: kasane/changes/archive/2026-12-26-no-item-placeholder-overlaps-tall-header/exploration.md (決定事項) / kasane/changes/archive/2026-09-29-paging-state-machine/design.md (Decision 3: 項目が 0 件のときの表示の置き場)
+関連: core/ADR-0006 (ルートのヘッダー / フッターと内側余白の置き場) / core/ADR-0021 (0 件から項目が届いたときの表示範囲の置き方)
+現行照合: 2026-12-26 確認。`KsEmptyDisplayPlacement.swift`・`KsCompositionalLayout.swift` (iOS) と `KsEmptyDisplay.kt`・`KsCollectionView.kt` (Android) が、0 件の表示をルートのヘッダーとフッターの間に置き、収まればその真ん中、足りなければヘッダーのすぐ下に並べる。公開 API は増えていない。判定: 維持
+自動承認: ksn-autopilot backlog-20261226 (2026-12-26、オーナー未確認)

@@ -107,6 +107,31 @@ internal class KsGroupPlanTest {
         )
     }
 
+    /** 0 件の表示は、ヘッダーとフッターの間の 1 行として数え、項目とも見出しとも扱わない。 */
+    @Test
+    fun emptyDisplayIsCountedBetweenHeaderAndFooter() {
+        fun plan(items: List<String>) = resolveGroups(
+            items = items,
+            groupValueOf = { it },
+            hasHeaders = true,
+            pinsHeaders = true,
+            hasRootHeader = true,
+            hasRootFooter = true,
+            showsEmptyDisplay = true,
+        ).plan
+        val empty = plan(emptyList())
+
+        assertEquals(3, empty.totalLazyCount)
+        assertEquals(listOf(false, true, false), (0..2).map(empty::isEmptyDisplay))
+        assertEquals(listOf(-1, -1, -1), (0..2).map(empty::itemIndexOfLazy))
+        assertEquals(listOf(-1, -1, -1), (0..2).map(empty::groupOfHeaderLazy))
+        assertEquals(true, empty.isRootFooter(2))
+        val rows = empty.rows(columns = 2)
+        assertEquals(3, rows.totalRows)
+        assertEquals(listOf(0, 1, 2), (0..2).map(rows::rowOfLazy))
+        assertEquals("項目があれば並べない", false, plan(listOf("A")).hasEmptyDisplay)
+    }
+
     /** 見出しのないグループも、各グループの最終行は次のグループと同じ行にならない。 */
     @Test
     fun headerlessRowsStartEachGroupOnNewRow() {

@@ -6,6 +6,9 @@ import os
 // 控えたオフセットのままだとアンカー全体が表示範囲の外へ出てしまうため、この分だけは必ず残す。
 private let ksMinimumVisibleAnchorLength: CGFloat = 4
 
+// ルートのヘッダー / フッターの中身の高さが、枠の高さと違うとみなす最小の差。画素への丸めの差では測り直さない。
+private let ksMinimumRootSupplementaryHeightDifference: CGFloat = 0.5
+
 #if DEBUG
 // 生存しているセルだけを数えるための弱参照の入れ物。
 private struct KsWeakCell {
@@ -32,11 +35,14 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     }
     // 控えた位置。`offsetFromTop` は表示範囲の上端 (固定中のグループの見出しが上端を覆っていれば
     // その下端) からの距離で、`belowPinnedHeader` は控えたときに固定中の見出しが上端を覆っていたか。
+    // `rootHeaderHeightAtContentTop` は、控えたときにコンテンツの先頭を表示していた場合のルートのヘッダーの枠の
+    // 高さ。上の内側余白が変わっても先頭を表示したままにするために使う。
     private var pendingAnchor: (
         identifier: AnyHashable,
         offsetFromTop: CGFloat,
         belowPinnedHeader: Bool,
-        previousOrder: [AnyHashable]
+        previousOrder: [AnyHashable],
+        rootHeaderHeightAtContentTop: CGFloat?
     )?
     // 控えた位置の世代。位置を控え直すたびに増える。遅らせた復元にはこの番号を持たせ、
     // 番号が変わっていたら (別の経路が控え直したか、控えが捨てられたら) その復元は捨てる。
@@ -67,12 +73,30 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // 塊の件数が変わる適用が復元を要求した、控えた位置の世代。適用の後の実行機会まで待ってから
     // 戻すが、その間に控えが差し替われば番号が合わなくなり、その復元は行わない。
     private var anchorGenerationAwaitingApply: Int?
+    // 差分の適用の後に表示範囲を合わせる端。差分の適用が重なっても、すべて終わったときに合わせる。
+    private var edgeAwaitingApply: KsContentEdge?
     // プリフェッチ宣言がある間だけ持つ URL 解決層。台帳を持つため、構成の差し替えでは作り直さない。
     private var imagePrefetcher: KsImagePrefetcher<Item>?
     // 推定高さは固定値ではなく実測から決める。固定値だと推定と実測の差がそのまま
     // 行位置の飛びとスクロールインジケータのずれになる。
     private var estimatedHeight = KsEstimatedHeight()
     private(set) var lastScrollTargetIdentifier: AnyHashable?
+    // 自前で進めている命令のスクロール。動いている間だけ持つ。
+    private var commandScrollLink: CADisplayLink?
+    private var commandScrollDestination: KsCommandScrollDestination?
+    private var commandScroll = KsCommandScroll()
+    private var commandScrollStart: CFTimeInterval?
+    // 命令の時点で一覧に触れていた指がまだ離れていないか。その指では命令を止めない。
+    private var commandScrollIgnoresCurrentTouch = false
+    // 命令のスクロールを自前で進めている途中か。
+    var isCommandScrolling: Bool { commandScrollLink != nil }
+    // 次の実行機会まで遅らせている、位置の合わせ直しの数。
+    private var deferredPositionAdjustmentCount = 0
+    // 新しい表示位置が決まった回数。遅らせた合わせ直しは、待つ間にこの値が進んでいたら行わない。
+    private var positionDecisionCount = 0
+    // 構成を当てている途中か。途中で命令を実行すると、後に続く位置の合わせ直し (0 件の一覧での位置の維持など) が
+    // 着いた位置を動かすため、命令は当て終わってから実行する。
+    private var isUpdatingConfiguration = false
     private(set) var processedCommandCount = 0
     // 塊を組み直した回数。列数が変わっても現在の塊の件数が割り切れるうちは組み直さないことを、
     // この値が動かないことで観測できる。計数そのものは構成を問わず持つ (`processedCommandCount`
@@ -112,11 +136,18 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // 見えているルートのヘッダー / フッターの中身を作り直した回数 (内側余白の変化と、最後の項目の後ろの
     // ページングの表示の切り替わり)。余白が変わらない更新で作り直さないことを、この値が動かないことで観測できる。
     private(set) var rootSupplementaryRebuildCount = 0
+    // 中身の高さの変化に合わせて、ルートのヘッダー / フッターの枠を測り直させた回数。高さが変わらない更新で
+    // 測り直さないことを、この値が動かないことで観測できる。
+    private(set) var rootSupplementaryRemeasureCount = 0
+    // 更新の最初にルートのヘッダーの高さを確定させている間か。
+    private var isSettlingRootHeader = false
     // 引っ張って取り直しの処理を呼んだ回数。
     private(set) var pullRefreshCount = 0
     // 引っ張って始めた今回の取り直しの間に、差し替えと同時に先頭を表示したか。表示していなければ、取り直しを
     // 終えるときに先頭を表示する (結果が前と同じ配列で、差し替えが起きなかった場合)。
     private var pullRefreshShowedContentTop = false
+    // 今回の更新で、取り直しの結果として先頭を表示したか。
+    private var showedContentTopInUpdate = false
     // 一覧が参照しているページングの状態。一覧が状態を書き換えないことを観測するために読む。
     var pagingState: KsPagingState? { configuration.paging?.state }
     // 表示の変化に備えて控えた位置を持っているかどうか。控えが捨てられる契機を観測するために読む。
@@ -247,6 +278,18 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
                 reorderAwaitedItems = nil
             }
         }
+        isUpdatingConfiguration = true
+        stopCommandScrollIfDestinationDisappears(from: configuration)
+        let commandScrollView = commandScrollViewState()
+        // 先頭・末尾を表示しているかは、ヘッダーの高さを確定させる前の内容で判定する。縮んだ後の短い内容で判定すると、
+        // 末尾を見ていなくても末尾への挿入で新しい末尾へ送り、末尾だけを見ていても先頭への挿入で先頭へ送ってしまう
+        // (core/ADR-0018)。
+        let wasAtContentTop = isAtContentTop
+        let wasAtContentBottom = isAtContentBottom
+        let previousOffset = collectionView.contentOffset.y
+        showedContentTopInUpdate = false
+        let losesAllItems = !appliedIdentifiers.isEmpty && configuration.items.isEmpty
+        let rootHeaderShrank = settleVisibleRootHeader(configuration.header, wasAtContentBottom: wasAtContentBottom)
         reorderAccessibilityGeneration &+= 1
         let previousLayout = self.configuration.layout
         let previousPadding = self.configuration.contentPadding
@@ -292,7 +335,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         // layout 値と contentPadding のいずれかが変わったらアンカーを控える。
         let layoutChanged = previousLayout != configuration.layout || previousPadding != configuration.contentPadding
         if layoutChanged {
-            captureAnchor()
+            captureAnchor(keepsContentTop: true)
         }
 
         self.configuration = configuration
@@ -317,7 +360,10 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             || groupHeaderLayoutChanged {
             updateVisibleCellSeparators()
         }
-        updateVisibleRootSupplementaryViews()
+        // ヘッダーの中身は更新の最初に新しくしてある。余白と宣言の有無が変わったときだけ、ここでも組み直す。
+        updateVisibleRootSupplementaryViews(
+            includesHeader: supplementaryStructureChanged || previousPadding != configuration.contentPadding
+        )
         // グループの見出しは項目のテンプレートと同じ条件で内容を作り直す (ios/ADR-0006、ios/ADR-0008)。
         // 配列が変わる更新では、差分の適用の完了時にも新しいグループの内容で作り直す。
         // 取り出し方が差し替わった更新では、ここで作り直すと表示中の (古いグループの) 見出しに新しい
@@ -336,6 +382,8 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         // ID が同じまま画像が差し替わった項目も、ここで新しい URL へ切り替える。
         imagePrefetcher?.retain(items: configuration.items)
 
+        // 0 件の表示の場所は、差分の適用と同じアニメーションでフッターが動くよう、適用の前に新しい構成に合わせる。
+        updatePagingPlaceholder()
         apply(
             items: configuration.items,
             animatingDifferences: true,
@@ -343,7 +391,9 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             rebuildingVisibleCellContentOnEqualItems: rebuildsVisibleCellContent,
             rebuildingSurvivingVisibleCellContent: observedValueChanged,
             regroupingSections: groupingDeclarationChanged || groupValueSourceChanged,
-            precedingPagingState: configuration.paging != nil ? previousPaging?.state : nil
+            precedingPagingState: configuration.paging != nil ? previousPaging?.state : nil,
+            wasAtContentTop: wasAtContentTop,
+            wasAtContentBottom: wasAtContentBottom
         )
         // 上下の内側余白はルートのヘッダー / フッターの枠の中に入る。余白が変わったら、見えている枠を新しい余白で
         // 測り直させる。変わらない更新では作り直さない。
@@ -351,7 +401,17 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             rebuildVisibleRootSupplementaryViews(ofKinds: [KsSupplementaryKind.rootHeader, KsSupplementaryKind.rootFooter])
         }
         invalidatePagingFooterIfNeeded()
-        updatePagingPlaceholder()
+        remeasureVisibleRootSupplementaryViewsIfNeeded(rootHeaderShrank: rootHeaderShrank)
+        layoutPagingPlaceholder()
+        // 取り直しの結果で先頭を表示した更新では、前の位置に戻さない (core/ADR-0021)。
+        // 命令のスクロールの途中では、命令の行き先に任せる。
+        if !showedContentTopInUpdate, !isCommandScrolling {
+            keepContentOffsetWhileEmpty(previousOffset, animated: losesAllItems)
+        }
+        keepVisibleItemsInPlaceDuringCommandScroll(from: commandScrollView)
+        isUpdatingConfiguration = false
+        // 差分の適用中なら、適用の完了時に実行される。
+        flushPendingCommands()
         updatePagingIndicator()
         endPullRefreshIfFinished()
         syncPullRefreshControl()
@@ -374,8 +434,9 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         // なので上書きしない。
         guard pendingAnchor == nil, let previousColumnCount = resolvedColumnCount else { return }
         captureAnchor()
-        // 可視セルが無いなどで控えられなかったときは、戻す対象も無い。
-        guard pendingAnchor != nil else { return }
+        // 可視セルが無いなどで控えられなかったときは、戻す対象も無い。命令のスクロールの途中では控えないが、
+        // 列数の変化の後の UIKit の位置の調整が済むまで着地を待たせるため、列数の変化だけは見張る。
+        guard pendingAnchor != nil || isCommandScrolling else { return }
         containerTransitionAnchor = (previousColumnCount, anchorGeneration)
     }
 
@@ -383,15 +444,23 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // 利用者が動かした後にその位置へ引き戻す理由は無い。
     // これは UIScrollViewDelegate の任意メソッドで、UICollectionViewController 自身は実装を
     // 持たないため super へは委ねない (実体の無い呼び出しになる)。
+    // 動いている命令も、その場でやめる。
     override func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
-        discardPendingAnchor()
+        stopCommandScroll()
+        discardPositionAdjustments()
+    }
+
+    // ステータスバーのタップで先頭へ動く前に、動いている命令をやめる。
+    override func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
+        stopCommandScroll()
+        discardPositionAdjustments()
+        return true
     }
 
     // 固定中のグループの見出しの位置は上端の安全領域に合わせるため、安全領域が変わったら置き直す。
     override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
-        // 0 件のときのページングの表示は、上下の安全領域を除いた範囲の真ん中に置く (core/ADR-0025)。
-        updatePagingPlaceholderArea()
+        layoutPagingPlaceholder()
         updatePagingIndicatorPosition()
         guard pinsGroupHeaders else { return }
         collectionView.collectionViewLayout.invalidateLayout()
@@ -433,16 +502,22 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         // スクロール・一覧の大きさの変化 (回転を含む)・自己サイズの解き直しのどれで画面に出る項目が
         // 変わっても、そのフレームの可視セルで数え直せる (core/ADR-0020)。
         evaluatePaging()
-        updatePagingPlaceholderArea()
+        layoutPagingPlaceholder()
         updatePagingIndicatorPosition()
         let containerSize = collectionView.bounds.size
         guard containerSize != lastContainerSize else { return }
         lastContainerSize = containerSize
+        let previousOffset = collectionView.contentOffset.y
         collectionView.collectionViewLayout.invalidateLayout()
+        guard isShowingPagingPlaceholder, !isCommandScrolling else { return }
+        performBeforePendingCommands { [weak self] in
+            self?.keepContentOffsetWhileEmpty(previousOffset, animated: false)
+        }
     }
 
     func disconnect() {
         stopReorderAutoScroll()
+        stopCommandScroll()
         configuration.scrollController?.detach(self)
         // 画面から消えたときは未完了の取得をすべて取り消す。
         imagePrefetcher?.cancelAll()
@@ -790,7 +865,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         }
         let padding = configuration.contentPadding
         view.configure(
-            using: UIHostingConfiguration { content }
+            using: UIHostingConfiguration { rootSupplementaryContent(content) }
                 .margins(.all, EdgeInsets(top: padding.top, leading: padding.leading, bottom: 0, trailing: padding.trailing))
         )
     }
@@ -808,9 +883,17 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         }
         let padding = configuration.contentPadding
         view.configure(
-            using: UIHostingConfiguration { content }
+            using: UIHostingConfiguration { rootSupplementaryContent(content) }
                 .margins(.all, EdgeInsets(top: 0, leading: padding.leading, bottom: padding.bottom, trailing: padding.trailing))
         )
+    }
+
+    // ルートのヘッダー / フッターの中身。中身の内側の状態だけで高さが変わったときも、枠を測り直させる。
+    private func rootSupplementaryContent(_ content: some View) -> some View {
+        KsRootSupplementaryPlacement { [weak self] in
+            self?.remeasureVisibleRootSupplementaryViewsIfNeeded()
+        }
+        .callAsFunction { content }
     }
 
     // グループの見出しに、そのグループのグループの値と項目で内容を設定する。塊に割れたグループでは、
@@ -836,13 +919,105 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         view.configure(using: UIHostingConfiguration { content }.margins(.all, 0))
     }
 
-    private func updateVisibleRootSupplementaryViews() {
-        collectionView.visibleSupplementaryViews(
-            ofKind: KsSupplementaryKind.rootHeader
-        ).compactMap { $0 as? KsHostingSupplementaryView }.forEach(configureHeader)
+    private func updateVisibleRootSupplementaryViews(includesHeader: Bool = true) {
+        if includesHeader {
+            updateVisibleRootHeader()
+        }
         collectionView.visibleSupplementaryViews(
             ofKind: KsSupplementaryKind.rootFooter
         ).compactMap { $0 as? KsHostingSupplementaryView }.forEach(configureFooter)
+    }
+
+    private func updateVisibleRootHeader() {
+        collectionView.visibleSupplementaryViews(
+            ofKind: KsSupplementaryKind.rootHeader
+        ).compactMap { $0 as? KsHostingSupplementaryView }.forEach(configureHeader)
+    }
+
+    // 見えているルートのヘッダー / フッターの中身の高さが枠と違っていたら、枠を中身の高さに合わせる。中身は外さず、
+    // 入力中の文字・フォーカス・内側の状態を保つ。高さが同じなら何もしない。
+    //
+    // 枠の高さは、自己サイズの結果を伝える経路でレイアウトに渡す。補助ビューを名指しで無効化する経路は、枠を
+    // いったん推定の高さに戻し、その差の分だけ表示位置を動かすため使わない。
+    //
+    // ヘッダーが少しでも見えていれば、表示位置を動かさずに下の行を押し下げる (縮むときは引き上げる)。ヘッダーが
+    // 表示範囲の上に出ていれば測り直さず、見えている先頭の行の位置を保つ。次に見えたときに新しい中身で測られる。
+    //
+    // 更新の最初に確定させたヘッダーが縮んでいたら `rootHeaderShrank` で渡し、末尾を越えた表示位置を合わせさせる。
+    private func remeasureVisibleRootSupplementaryViewsIfNeeded(rootHeaderShrank: Bool = false) {
+        // ドラッグ中は指の下の一覧を動かさない。ドラッグが終わってから測り直す。
+        guard !isReorderDragging else { return }
+        let headerChange = resizeVisibleRootSupplementaryViews(ofKind: KsSupplementaryKind.rootHeader)
+        let footerChange = resizeVisibleRootSupplementaryViews(ofKind: KsSupplementaryKind.rootFooter)
+        guard rootHeaderShrank || headerChange < 0 || footerChange < 0 else { return }
+        returnToContentBottomIfBeyond()
+    }
+
+    // 内容が短くなって表示範囲が内容の末尾を越えていたら、末尾に合わせる。指で動かしている間は、離したときに
+    // 標準の動きで戻る。
+    private func returnToContentBottomIfBeyond() {
+        guard !collectionView.isDragging else { return }
+        collectionView.layoutIfNeeded()
+        let offset = collectionView.contentOffset
+        let clamped = min(offset.y, clampedVerticalOffset(offset.y))
+        guard clamped < offset.y else { return }
+        collectionView.setContentOffset(CGPoint(x: offset.x, y: clamped), animated: false)
+    }
+
+    // 更新の最初に、見えているルートのヘッダーの中身だけを新しくして、枠の高さを確定させる。縮んだら true を返す。
+    //
+    // 項目・配置・余白の変化より先に行うのは、それらの適用の中で枠が変わると、見えている行の位置が保たれて、伸びた
+    // 分のヘッダーが上へ押し出されるため。ここではほかの構成を前のまま残す。
+    //
+    // 末尾を表示していて (`wasAtContentBottom`) 縮んだときは、表示位置を新しい末尾に合わせておく。越えたまま差分の
+    // 適用に進むと、iOS 17 では越えた分だけ、末尾への挿入の後の末尾の手前で止まる。
+    private func settleVisibleRootHeader(_ header: (() -> AnyView)?, wasAtContentBottom: Bool) -> Bool {
+        guard header != nil, configuration.header != nil else { return false }
+        configuration.header = header
+        updateVisibleRootHeader()
+        let change = resizeVisibleRootSupplementaryViews(ofKind: KsSupplementaryKind.rootHeader)
+        guard change != 0 else { return false }
+        // 前の構成のままのレイアウトで次ページ要求を判定しない。判定は更新の最後に行う。
+        isSettlingRootHeader = true
+        defer { isSettlingRootHeader = false }
+        collectionView.layoutIfNeeded()
+        if change < 0, wasAtContentBottom {
+            returnToContentBottomIfBeyond()
+        }
+        return change < 0
+    }
+
+    // 見えているルートのヘッダー / フッターのうち、中身の高さが枠と違うものの枠を中身に合わせ、高さの変化を返す。
+    private func resizeVisibleRootSupplementaryViews(ofKind kind: String) -> CGFloat {
+        let layout = collectionView.collectionViewLayout
+        var change: CGFloat = 0
+        for case let view as KsHostingSupplementaryView in collectionView.visibleSupplementaryViews(ofKind: kind) {
+            guard
+                view.bounds.width > 0,
+                let height = view.measuredHeight(),
+                abs(height - view.bounds.height) >= ksMinimumRootSupplementaryHeightDifference,
+                let original = layout.layoutAttributesForSupplementaryView(ofKind: kind, at: IndexPath(index: 0)),
+                !isAboveVisibleRect(original.frame),
+                let preferred = original.copy() as? UICollectionViewLayoutAttributes
+            else {
+                continue
+            }
+            preferred.size.height = height
+            let context = layout.invalidationContext(
+                forPreferredLayoutAttributes: preferred,
+                withOriginalAttributes: original
+            )
+            layout.invalidateLayout(with: context)
+            rootSupplementaryRemeasureCount += 1
+            change = height - original.frame.height
+        }
+        return change
+    }
+
+    // 枠が表示範囲の上に出ているか。表示範囲の上端にある高さ 0 の枠は、中身が増えれば見えるため含めない。
+    private func isAboveVisibleRect(_ frame: CGRect) -> Bool {
+        let top = visibleRect.minY
+        return frame.minY < top && frame.maxY <= top
     }
 
     // 表示中のグループの見出し (塊の見出しを含む) の内容を、現在の構成と塊の表で設定し直す。
@@ -901,7 +1076,9 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         rebuildingVisibleCellContentOnEqualItems: Bool = true,
         rebuildingSurvivingVisibleCellContent: Bool = false,
         regroupingSections: Bool = false,
-        precedingPagingState: KsPagingState? = nil
+        precedingPagingState: KsPagingState? = nil,
+        wasAtContentTop: Bool = false,
+        wasAtContentBottom: Bool = false
     ) {
         // 塊の件数は現在の layout と解決済みの列数から決まる (ios/ADR-0009)。件数が変われば
         // 塊の切れ目が列の途中に落ちるため、配列が同値でも組み直す。
@@ -1039,7 +1216,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         // 動けば先頭の塊を除くほぼ全項目が隣の塊へ移る差分になり、アニメーションを付けると
         // 位置の復元と重なって表示が乱れる。配列の増減が同時に届いていても、その増減だけを
         // 動かして見せる手立ては差分の側に無いため、塊の件数の変化を契機に一律で抑止する。
-        let animates = animatingDifferences && !chunkSizeChanged
+        let allowsAnimation = animatingDifferences && !chunkSizeChanged
         // 塊の件数が変わる適用では、適用の直後に UIKit が表示位置を自分で動かす。その動きの
         // 後に戻さないと、控えた位置が上書きされて表示範囲が 1 画面ぶんずれる。控えた位置が
         // 無ければ復元は空振りするだけなので、契機は塊の件数の変化だけで判定する。
@@ -1049,13 +1226,34 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         // 端を表示中にその端へ項目が入る差し替えでは、差分のアニメーションの中で表示範囲をその端へ
         // 留める。留めないと、末尾への挿入は表示範囲の下へ足されて見えない。レイアウトは差分の適用の
         // 中で更新の後の表示位置を問い合わせるので、その間だけ留める端を渡す。
-        compositionalLayout?.edgeToKeepAfterUpdate = animates
-            ? edgeToKeep(previous: currentIdentifiers, next: identifiers, precedingPagingState: precedingPagingState)
+        // 端に留める差し替えは、動いている命令より優先する。
+        let edge = allowsAnimation || isCommandScrolling
+            ? edgeToKeep(
+                previous: currentIdentifiers,
+                next: identifiers,
+                precedingPagingState: precedingPagingState,
+                wasAtContentTop: wasAtContentTop,
+                wasAtContentBottom: wasAtContentBottom
+            )
             : nil
+        if edge != nil {
+            stopCommandScroll()
+        }
+        // 命令で動いている間の差し替えは、差分を動かさずに当てる。動かすと、命令で新しく画面に入る行が離れた
+        // 位置から滑り込み、その間は画面が空き、行き先の行も逆向きに動く。
+        let animates = allowsAnimation && !isCommandScrolling
+        compositionalLayout?.edgeToKeepAfterUpdate = animates ? edge : nil
         defer { compositionalLayout?.edgeToKeepAfterUpdate = nil }
-        // 取り直しの結果は差し替えと同時に先頭から表示する (core/ADR-0021)。アニメーションを切る差し替え
-        // (塊の件数が変わる適用) では差分の適用の中で位置を動かせないため、適用の直後に先頭へ合わせる。
-        let showsTopAfterApply = !animates && showsTopOnReplacement(precedingPagingState: precedingPagingState)
+        // アニメーションを切る差し替えでは差分の適用の中で位置を動かせないため、適用の直後に端へ合わせる。
+        // 取り直しの結果は差し替えと同時に先頭から表示する (core/ADR-0021)。
+        if !animates {
+            edgeAwaitingApply = showsTopOnReplacement(precedingPagingState: precedingPagingState)
+                ? .top
+                : edge ?? edgeAwaitingApply
+        } else if edge != nil {
+            // 差分の適用と同時に端へ合わせる。適用の完了時に、前に控えた位置へ戻さない。
+            discardPositionAdjustments()
+        }
         dataSource.apply(snapshot, animatingDifferences: animates) { [weak self] in
             guard let self else { return }
             applyingSnapshotCount = max(0, applyingSnapshotCount - 1)
@@ -1067,26 +1265,80 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             // 保留中の命令は、重ねて適用された snapshot がすべて反映されてから実行する。
             guard applyingSnapshotCount == 0 else { return }
             collectionView.layoutIfNeeded()
-            if showsTopAfterApply {
+            if let edge = edgeAwaitingApply {
+                edgeAwaitingApply = nil
                 anchorGenerationAwaitingApply = nil
-                scrollToContentTopAfterReplacement()
+                switch edge {
+                case .top: scrollToContentTopAfterReplacement()
+                case .bottom: scrollToContentBottomAfterReplacement()
+                }
             } else if let requestedGeneration = anchorGenerationAwaitingApply {
                 anchorGenerationAwaitingApply = nil
-                DispatchQueue.main.async { [weak self] in
-                    guard let self else { return }
-                    // 控えが差し替わっていたら、この適用が要求した復元ではない。遅らせている間に
-                    // 利用者がスクロールを始めていた場合も、控えが捨てられて番号が合わなくなる。
-                    guard anchorGeneration == requestedGeneration else { return }
-                    collectionView.layoutIfNeeded()
-                    restorePendingAnchor()
-                }
+                restoreAnchorOnNextRunLoop(generation: requestedGeneration)
             } else {
                 restorePendingAnchor()
             }
-            flushPendingCommands()
+            // 塊の組み直しが要るなら、保留中の命令は組み直しの後の並びで実行する。
             scheduleChunkRebuildIfNeeded()
+            flushPendingCommands()
             evaluatePaging()
         }
+    }
+
+    // 命令で動いている途中の見え方。見えている項目の上端の画面の上での位置と、行き先までの残りの距離。
+    // 動いている命令が無ければ nil。
+    private func commandScrollViewState() -> (positions: [KsItemIdentifier: CGFloat], remainingDistance: CGFloat)? {
+        guard let remainingDistance = commandScrollRemainingDistance() else { return nil }
+        var positions: [KsItemIdentifier: CGFloat] = [:]
+        for indexPath in collectionView.indexPathsForVisibleItems {
+            guard let identifier = dataSource.itemIdentifier(for: indexPath) else { continue }
+            positions[identifier] = itemPosition(of: identifier)
+        }
+        return (positions, remainingDistance)
+    }
+
+    private func itemPosition(of identifier: KsItemIdentifier) -> CGFloat? {
+        dataSource.indexPath(for: identifier)
+            .flatMap { collectionView.collectionViewLayout.layoutAttributesForItem(at: $0) }
+            .map { $0.frame.minY - collectionView.contentOffset.y }
+    }
+
+    // 命令で動いている間の更新で、見えている項目が画面の上で飛ばないよう、動いた分だけ表示位置をずらす。
+    // 行き先までの残りは次のフレームで求め直すため、着地の位置は変わらない。
+    //
+    // 並べ替えで一部の項目だけが遠くへ動いても追わないよう、見えていた項目の動きの中央の値を使う。
+    // それでも行き先を 1 画面より大きく通り越すなら、戻る動きになるためずらさない。
+    private func keepVisibleItemsInPlaceDuringCommandScroll(
+        from previous: (positions: [KsItemIdentifier: CGFloat], remainingDistance: CGFloat)?
+    ) {
+        guard isCommandScrolling, let previous else { return }
+        // ずらすと、新しく見える行の高さがレイアウトで推定から実測に変わり、見えている行がもう一度動くため、1 回では
+        // 足りない。見える範囲の行がすべて測られれば動かなくなる。上限は、レイアウトが落ち着かないときに繰り返しを
+        // 終えるためのもの。
+        for _ in 0..<4 {
+            collectionView.layoutIfNeeded()
+            let shifts = previous.positions
+                .compactMap { identifier, position in itemPosition(of: identifier).map { $0 - position } }
+                .sorted()
+            guard !shifts.isEmpty, let remainingDistance = commandScrollRemainingDistance() else { return }
+            // 件数が偶数なら、中央の 2 つのうち小さく動いた方。
+            let shift = [shifts[(shifts.count - 1) / 2], shifts[shifts.count / 2]].min { abs($0) < abs($1) } ?? 0
+            guard abs(shift) >= 0.5 else { return }
+            let remainingAfterShift = remainingDistance - shift
+            guard previous.remainingDistance * remainingAfterShift >= 0
+                || abs(remainingAfterShift) <= collectionView.bounds.height
+            else {
+                return
+            }
+            let offset = clampedVerticalOffset(collectionView.contentOffset.y + shift)
+            collectionView.setContentOffset(CGPoint(x: collectionView.contentOffset.x, y: offset), animated: false)
+        }
+        collectionView.layoutIfNeeded()
+    }
+
+    // 動いている命令の、行き先までの残りの距離 (下へ正)。動いていなければ nil。
+    private func commandScrollRemainingDistance() -> CGFloat? {
+        commandScrollDestination.flatMap { targetOffset(for: $0) }.map { $0 - collectionView.contentOffset.y }
     }
 
     // 差し替えの直前に表示範囲がコンテンツの先頭 / 末尾にあり (1pt 未満の差は一致とみなす)、
@@ -1098,7 +1350,9 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     private func edgeToKeep(
         previous: [KsItemIdentifier],
         next: [KsItemIdentifier],
-        precedingPagingState: KsPagingState?
+        precedingPagingState: KsPagingState?,
+        wasAtContentTop: Bool,
+        wasAtContentBottom: Bool
     ) -> KsContentEdge? {
         guard hasAppliedSnapshot, !next.isEmpty else { return nil }
         if showsTopOnReplacement(precedingPagingState: precedingPagingState) {
@@ -1107,15 +1361,11 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             }
             return .top
         }
-        let insets = collectionView.adjustedContentInset
-        let offset = collectionView.contentOffset.y
-        let top = -insets.top
-        let bottom = max(top, collectionView.contentSize.height + insets.bottom - collectionView.bounds.height)
         let previousIdentifiers = Set(previous)
-        if offset - top < 1, let first = next.first, !previousIdentifiers.contains(first) {
+        if wasAtContentTop, let first = next.first, !previousIdentifiers.contains(first) {
             return .top
         }
-        if bottom - offset < 1, let last = next.last, !previousIdentifiers.contains(last) {
+        if wasAtContentBottom, let last = next.last, !previousIdentifiers.contains(last) {
             if let precedingPagingState, precedingPagingState != .endReached {
                 return nil
             }
@@ -1150,14 +1400,26 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
 
     // 差分の適用の後に表示範囲をコンテンツの先頭へ合わせる。控えていた位置は戻さない。
     private func scrollToContentTopAfterReplacement() {
+        stopCommandScroll()
+        discardPositionAdjustments()
+        showedContentTopInUpdate = true
         if isPullRefreshing {
             pullRefreshShowedContentTop = true
         }
-        discardPendingAnchor()
         collectionView.setContentOffset(
             CGPoint(x: collectionView.contentOffset.x, y: -collectionView.adjustedContentInset.top),
             animated: false
         )
+    }
+
+    // 差分の適用の後に表示範囲をコンテンツの末尾へ合わせる。塊の件数が変わる適用の後は UIKit が表示位置を
+    // 動かすため、次の実行機会にもう一度合わせる。
+    private func scrollToContentBottomAfterReplacement() {
+        discardPositionAdjustments()
+        settle(at: .contentBottom)
+        performBeforePendingCommands { [weak self] in
+            self?.settle(at: .contentBottom)
+        }
     }
 
     // 塊の件数が現在の列数と合わなくなっていたら、次の実行機会に組み直しを予約する。
@@ -1169,6 +1431,8 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             guard let self else { return }
             isChunkRebuildScheduled = false
             rebuildChunksIfNeeded()
+            // 組み直しが要らなくなっていたら、待たせていた命令をここで実行する。
+            flushPendingCommands()
         }
     }
 
@@ -1178,12 +1442,14 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         guard hasAppliedSnapshot, !isApplyingSnapshot else { return }
         guard currentChunkSize() != appliedChunkSize else { return }
         chunkRebuildCount += 1
+        let commandScrollView = commandScrollViewState()
         captureAnchor()
         apply(
             items: configuration.items,
             animatingDifferences: false,
             rebuildingVisibleCellContentOnEqualItems: false
         )
+        keepVisibleItemsInPlaceDuringCommandScroll(from: commandScrollView)
     }
 
     // 同じグループの値が配列の離れた位置に再び現れる入力は不正入力 (core/ADR-0011、core/ADR-0015)。
@@ -1197,14 +1463,13 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         }
     }
 
-    // layout 値の間隔の負の値は不正入力 (core/ADR-0011)。検知したら知らせ、0 として表示を続ける。
+    // layout 値の誤った間隔・列数・項目の最小幅は不正入力 (core/ADR-0011)。検知したら知らせ、
+    // 表示を続けられる値に置き換える。
     private static func validatedLayout(_ layout: KsCollectionLayout) -> KsCollectionLayout {
-        let names = layout.negativeSpacingNames
-        guard !names.isEmpty else { return layout }
-        KsInvalidInput.report(
-            "layout 値の \(names.joined(separator: ", ")) に負の値が指定されました。0 として表示します"
-        )
-        return layout.clampingNegativeSpacings()
+        let messages = layout.invalidValueMessages
+        guard !messages.isEmpty else { return layout }
+        messages.forEach { KsInvalidInput.report($0) }
+        return layout.replacingInvalidValues()
     }
 
     // 現在の layout と解決済みの列数から決まる、1 つの塊に載せる件数。
@@ -1498,8 +1763,12 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // 固定中のグループの見出しが上端を覆っているときは、オフセットを見出しの下端から測る。
     // 復元は新しい items の適用とレイアウトの確定が済んでから行う。
     // 旧順序は、アンカー自身が同時に削除されたときの近傍解決に使う。
-    private func captureAnchor() {
+    // `keepsContentTop` を渡すと、コンテンツの先頭を表示していたとき、ルートのヘッダーの枠の高さの変化の分は
+    // 表示位置ではなく下の行を動かす。
+    // 命令のスクロールの途中では控えない。控えた位置へ戻すと、命令の行き先から引き戻してしまう。
+    private func captureAnchor(keepsContentTop: Bool = false) {
         guard
+            !isCommandScrolling,
             let identifier = leadingVisibleID(),
             let indexPath = dataSource.indexPath(for: KsItemIdentifier(identifier)),
             let attributes = collectionView.collectionViewLayout.layoutAttributesForItem(at: indexPath)
@@ -1511,9 +1780,31 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             identifier,
             attributes.frame.minY - collectionView.bounds.minY - coverage,
             coverage > 0,
-            appliedIdentifiers.map(\.value)
+            appliedIdentifiers.map(\.value),
+            keepsContentTop && isAtContentTop ? rootHeaderHeight() : nil
         )
         anchorGeneration &+= 1
+    }
+
+    // コンテンツの先頭を表示しているか (1pt 未満の差は一致とみなす)。
+    private var isAtContentTop: Bool {
+        collectionView.contentOffset.y + collectionView.adjustedContentInset.top < 1
+    }
+
+    // コンテンツの末尾を表示しているか (1pt 未満の差は一致とみなす)。
+    private var isAtContentBottom: Bool {
+        let insets = collectionView.adjustedContentInset
+        let bottom = max(
+            -insets.top,
+            collectionView.contentSize.height + insets.bottom - collectionView.bounds.height
+        )
+        return bottom - collectionView.contentOffset.y < 1
+    }
+
+    // ルートのヘッダーの枠の高さ。ヘッダーの宣言が無ければ、余白の分の空白だけが置かれていても nil を返す。
+    private func rootHeaderHeight() -> CGFloat? {
+        guard configuration.header != nil else { return nil }
+        return rootSupplementaryHeight(ofKind: KsSupplementaryKind.rootHeader)
     }
 
     // 控えた位置を捨てる。世代を進めることで、遅らせてある復元もこの控えを戻さなくなる。
@@ -1521,6 +1812,14 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         guard pendingAnchor != nil else { return }
         pendingAnchor = nil
         anchorGeneration &+= 1
+    }
+
+    // 新しい表示位置が決まったとき、それより前に決めた位置へ後から戻さないよう、控えた位置と、待っている
+    // 位置の合わせ直しを捨てる。
+    private func discardPositionAdjustments() {
+        positionDecisionCount &+= 1
+        edgeAwaitingApply = nil
+        discardPendingAnchor()
     }
 
     // 表示領域の変化の直前に控えた位置を、新しい列数が解けた後に戻す。
@@ -1545,13 +1844,39 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         guard !isChunkRebuildScheduled, currentChunkSize() == appliedChunkSize else { return }
         // 復元は塊の組み直しと同じく、レイアウトが確定した後の実行機会まで遅らせる。
         // 同じ実行の中で戻すと、この後に UIKit 自身が行う表示位置の調整に上書きされる。
-        let requestedGeneration = anchorGeneration
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            guard anchorGeneration == requestedGeneration else { return }
+        restoreAnchorOnNextRunLoop(generation: anchorGeneration)
+    }
+
+    // 控えた位置の復元を次の実行機会まで遅らせる。
+    private func restoreAnchorOnNextRunLoop(generation: Int) {
+        performBeforePendingCommands { [weak self] in
+            // 控えが差し替わっていたら、ここで求めた復元ではない。遅らせている間に利用者がスクロールを
+            // 始めていた場合も、控えが捨てられて番号が合わなくなる。
+            guard let self, anchorGeneration == generation else { return }
             collectionView.layoutIfNeeded()
             restorePendingAnchor()
         }
+    }
+
+    // 位置の合わせ直しを次の実行機会まで遅らせる。命令が着いた位置を後から動かさないよう、保留中の命令は
+    // 合わせ直した後に実行し、動いている命令の着地もそれまで待たせる。
+    private func performBeforePendingCommands(_ adjustPosition: @escaping @MainActor () -> Void) {
+        deferredPositionAdjustmentCount += 1
+        let decision = positionDecisionCount
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            deferredPositionAdjustmentCount -= 1
+            if positionDecisionCount == decision {
+                adjustPosition()
+            }
+            flushPendingCommands()
+        }
+    }
+
+    // 塊の組み直しか、遅らせた位置の合わせ直しを待っているか。この間は並びか表示位置がこの後に動くため、
+    // 命令を実行せず、動いている命令も着地させない。
+    private var isAwaitingReflow: Bool {
+        isChunkRebuildScheduled || anchorGenerationAwaitingApply != nil || deferredPositionAdjustmentCount > 0
     }
 
     // 差分適用を伴わない更新でも位置を保つため、レイアウトを確定させてから復元する。
@@ -1589,6 +1914,9 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             if headerHeight > 0 {
                 offsetFromTop = max(0, offsetFromTop) + pinnedGroupHeaderTopInset + headerHeight
             }
+        }
+        if let previousHeight = anchor.rootHeaderHeightAtContentTop, let height = rootHeaderHeight() {
+            offsetFromTop += height - previousHeight
         }
         collectionView.setContentOffset(
             CGPoint(
@@ -1669,6 +1997,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             reorderDrag?.isCancelled = true
         }
         reorderLiftConfiguration = nil
+        stopCommandScroll()
         startReorderAutoScroll()
     }
 
@@ -1696,6 +2025,8 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             deferredConfiguration = nil
             update(configuration: deferred)
         }
+        // ドラッグの間に内側の状態だけで高さが変わったヘッダー / フッターを測り直す。
+        remeasureVisibleRootSupplementaryViewsIfNeeded()
         // 差分の適用中なら、適用の完了時に実行と判定が行われる。
         if !isApplyingSnapshot {
             flushPendingCommands()
@@ -1964,7 +2295,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         let padding = configuration.contentPadding
         view.configure(
             using: UIHostingConfiguration {
-                KsPagingFooterStack(paging: pagingContent, footer: footer, padding: padding)
+                rootSupplementaryContent(KsPagingFooterStack(paging: pagingContent, footer: footer, padding: padding))
             }
             .margins(.all, 0)
         )
@@ -2006,12 +2337,13 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             guard let paging = configuration.paging, configuration.items.isEmpty else { return nil }
             guard
                 let display = KsPagingDisplay.resolve(state: paging.state, isEmpty: true),
-                display.placement == .center
+                display.placement == .itemsArea
             else {
                 return nil
             }
             return display
         }()
+        defer { layoutPagingPlaceholder() }
         guard
             let display,
             let content = pagingDisplayContent(for: display)
@@ -2030,29 +2362,110 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             displayedPagingPlaceholder = display
         }
         placeholder.configure(using: UIHostingConfiguration { content }.margins(.all, 0))
-        updatePagingPlaceholderArea()
     }
 
-    // 入れ物は一覧の表示範囲 (frameLayoutGuide) に固定し、スクロールしても動かさない。
+    // 入れ物は一覧の子として内容の座標に置き、中身と一緒にスクロールさせる。
     private func makePagingPlaceholderView() -> KsPagingPlaceholderView {
         let placeholder = KsPagingPlaceholderView()
-        placeholder.translatesAutoresizingMaskIntoConstraints = false
+        placeholder.onContentLayout = { [weak self] in
+            self?.layoutPagingPlaceholder()
+        }
         collectionView.addSubview(placeholder)
-        let frame = collectionView.frameLayoutGuide
-        NSLayoutConstraint.activate([
-            placeholder.topAnchor.constraint(equalTo: frame.topAnchor),
-            placeholder.bottomAnchor.constraint(equalTo: frame.bottomAnchor),
-            placeholder.leadingAnchor.constraint(equalTo: frame.leadingAnchor),
-            placeholder.trailingAnchor.constraint(equalTo: frame.trailingAnchor),
-        ])
         pagingPlaceholderView = placeholder
         return placeholder
     }
 
-    private func updatePagingPlaceholderArea() {
-        guard let placeholder = pagingPlaceholderView, !placeholder.isHidden else { return }
+    // 0 件の表示を今の高さと余白で置き直し、その場所の分だけフッターを下げる (core/ADR-0039)。
+    private func layoutPagingPlaceholder() {
+        guard let layout = compositionalLayout else { return }
+        let bounds = collectionView.bounds
+        guard let placeholder = pagingPlaceholderView, isShowingPagingPlaceholder, bounds.width > 0, bounds.height > 0 else {
+            setEmptyDisplayHeight(0, in: layout)
+            return
+        }
         let safeArea = collectionView.safeAreaInsets
-        placeholder.setExcludedVerticalInsets(top: safeArea.top, bottom: safeArea.bottom)
+        let padding = configuration.contentPadding
+        let displayHeight = placeholder.contentHeight(fittingWidth: bounds.width)
+        let placement = KsEmptyDisplayPlacement(
+            containerHeight: bounds.height,
+            header: .init(
+                height: rootSupplementaryHeight(ofKind: KsSupplementaryKind.rootHeader),
+                padding: padding.top,
+                isDeclared: configuration.header != nil,
+                safeArea: safeArea.top
+            ),
+            footer: .init(
+                height: rootSupplementaryHeight(ofKind: KsSupplementaryKind.rootFooter),
+                padding: padding.bottom,
+                isDeclared: configuration.footer != nil,
+                safeArea: safeArea.bottom
+            ),
+            displayHeight: displayHeight
+        )
+        let shrinks = placement.slotHeight < layout.emptyDisplayHeight
+        setEmptyDisplayHeight(placement.slotHeight, in: layout)
+        if shrinks {
+            // レイアウトの途中のことがあるため、位置は次の実行機会に合わせる。
+            DispatchQueue.main.async { [weak self] in
+                self?.returnToContentBottomIfBeyond()
+            }
+        }
+        // 真ん中が画素の境目に乗らないと文字がにじむため、画素の単位に丸める。
+        let scale = max(1, traitCollection.displayScale)
+        let top = (placement.displayTop * scale).rounded() / scale
+        let frame = CGRect(x: 0, y: top, width: bounds.width, height: displayHeight)
+        if placeholder.frame != frame {
+            placeholder.frame = frame
+        }
+    }
+
+    // 配列の差し替えと同時に変わるときは、続けて行う差分の適用に位置の変化を任せる。
+    private func setEmptyDisplayHeight(_ height: CGFloat, in layout: KsCompositionalLayout) {
+        if appliedIdentifiers.isEmpty == configuration.items.isEmpty {
+            layout.updateEmptyDisplayHeight(height)
+        } else {
+            layout.emptyDisplayHeight = height
+        }
+    }
+
+    // 0 件の表示を出しているか。
+    private var isShowingPagingPlaceholder: Bool {
+        pagingPlaceholderView.map { !$0.isHidden } ?? false
+    }
+
+    // ページングを付けた 0 件の一覧で、レイアウトの解き直しで動いた表示位置を前の位置に戻す。中身が短くなって
+    // 前の位置が末尾を越えるなら、末尾に合わせる。控える項目が無いため、位置は内容の座標で保つ。
+    private func keepContentOffsetWhileEmpty(_ previousOffset: CGFloat, animated: Bool) {
+        guard
+            configuration.paging != nil,
+            appliedIdentifiers.isEmpty,
+            !collectionView.isDragging,
+            previousOffset > -collectionView.adjustedContentInset.top
+        else {
+            return
+        }
+        // フッターは表示範囲に入ってから測られて末尾が動くため、末尾が動かなくなるまで合わせ直す。
+        let settle = { [collectionView = collectionView!] in
+            for _ in 0..<3 {
+                collectionView.layoutIfNeeded()
+                let target = self.clampedVerticalOffset(previousOffset)
+                guard abs(target - collectionView.contentOffset.y) >= 0.5 else { return }
+                collectionView.contentOffset.y = target
+            }
+        }
+        if animated {
+            UIView.animate(withDuration: 0.3, animations: settle)
+        } else {
+            settle()
+        }
+    }
+
+    // ルートのヘッダー / フッターの枠の高さ。宣言が無くても、内側余白の分の枠があればその高さを返す。
+    private func rootSupplementaryHeight(ofKind kind: String) -> CGFloat {
+        collectionView.collectionViewLayout.layoutAttributesForSupplementaryView(
+            ofKind: kind,
+            at: IndexPath(index: 0)
+        )?.frame.height ?? 0
     }
 
     // 次のページの読み込み中の表示の下端と、一覧の見えている範囲の下端 (下端の安全領域の上) の間隔。
@@ -2167,6 +2580,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             hasAppliedSnapshot,
             !isApplyingSnapshot,
             !isReorderDragging,
+            !isSettlingRootHeader,
             collectionView.window != nil
         else {
             return
@@ -2294,6 +2708,10 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // showsContentTop が true なら、下へスクロールしていても先頭まで戻す。
     private func returnToContentTopAfterRefresh(showsContentTop: Bool) {
         let collectionView = collectionView!
+        if showsContentTop {
+            stopCommandScroll()
+            discardPositionAdjustments()
+        }
         let top = -collectionView.adjustedContentInset.top
         guard !collectionView.isDragging else { return }
         let isAboveTop = collectionView.contentOffset.y < top - 0.5
@@ -2373,71 +2791,196 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     private func execute(_ command: KsScrollCommand) {
         switch command {
         case let .item(identifier, position, animated):
-            guard let indexPath = dataSource.indexPath(for: KsItemIdentifier(identifier)) else {
+            let item = KsItemIdentifier(identifier)
+            guard dataSource.indexPath(for: item) != nil else {
                 #if DEBUG
                 logger.warning("存在しない ID へのスクロール命令を無視しました: \(String(describing: identifier), privacy: .public)")
                 #endif
                 return
             }
             lastScrollTargetIdentifier = identifier
-            // 項目のグループの見出しが上端に固定される場合、先頭へ送る命令は項目を見出しのすぐ下に置く。
-            if position == .start, pinnedGroupHeaderHeight(forSection: indexPath.section) > 0 {
-                scrollBelowPinnedGroupHeader(to: indexPath, animated: animated)
-            } else {
-                collectionView.scrollToItem(
-                    at: indexPath,
-                    at: position.collectionViewPosition,
-                    animated: animated
-                )
-            }
+            scroll(to: .item(item, position: position), animated: animated)
         case let .start(animated):
             // 先頭へのスクロールは対象要素の解決を必要としないため、項目が空でも header の先頭へ戻す。
             lastScrollTargetIdentifier = nil
-            collectionView.setContentOffset(
-                CGPoint(x: collectionView.contentOffset.x, y: -collectionView.adjustedContentInset.top),
-                animated: animated
-            )
+            scroll(to: .contentTop, animated: animated)
         case let .end(animated):
-            guard let identifier = appliedIdentifiers.last,
-                  let indexPath = dataSource.indexPath(for: identifier)
-            else {
+            guard let identifier = appliedIdentifiers.last, dataSource.indexPath(for: identifier) != nil else {
                 return
             }
             lastScrollTargetIdentifier = identifier.value
-            collectionView.scrollToItem(at: indexPath, at: .bottom, animated: animated)
+            scroll(to: .lastItem(identifier), animated: animated)
         }
     }
 
-    // 項目を、そのグループの固定中の見出しのすぐ下へ送る。行と見出しの高さは表示されたときに推定から
-    // 実測へ変わるため、アニメーションしないときは送った先でレイアウトを確定させて数回送り直す。
-    private func scrollBelowPinnedGroupHeader(to indexPath: IndexPath, animated: Bool) {
-        func targetOffset() -> CGFloat? {
-            guard let attributes = collectionView.collectionViewLayout.layoutAttributesForItem(at: indexPath) else {
-                return nil
-            }
-            let headerHeight = pinnedGroupHeaderHeight(forSection: indexPath.section)
-            return clampedVerticalOffset(
-                attributes.frame.minY - headerHeight - pinnedGroupHeaderTopInset
-                    - collectionView.adjustedContentInset.top
-            )
+    // 行き先へ送る。先に動いている命令はその場でやめ、控えた位置へも戻さない。
+    // 画面に載っていない一覧では動きを見せられないため、動きを付けずに位置を合わせる。
+    private func scroll(to destination: KsCommandScrollDestination, animated: Bool) {
+        stopCommandScroll()
+        discardPendingAnchor()
+        guard animated, collectionView.window != nil else {
+            settle(at: destination)
+            return
         }
+        guard !scrollNatively(to: destination) else { return }
+        startCommandScroll(to: destination)
+    }
+
+    // 標準のアニメーションで正しい位置に着く行き先なら、標準の動きで送って true を返す。
+    //
+    // 上下の内側余白はルートのヘッダー / フッターの枠の中の空白なので (core/ADR-0006)、標準の動きは余白も
+    // 固定中の見出しも知らずに、項目を一覧自身の端に合わせる。表示範囲に収まらない項目も、中央・末尾に合わせる。
+    // 先頭への標準の動きは、行き先を始めに決めたまま求め直さない。これらは自前で進める。
+    private func scrollNatively(to destination: KsCommandScrollDestination) -> Bool {
+        let padding = configuration.contentPadding
+        guard
+            padding.top == 0,
+            padding.bottom == 0,
+            let identifier = destination.itemIdentifier,
+            let indexPath = dataSource.indexPath(for: identifier)
+        else {
+            return false
+        }
+        var scrollPosition = UICollectionView.ScrollPosition.bottom
+        if case let .item(_, position) = destination {
+            if position == .start {
+                guard pinnedGroupHeaderHeight(forSection: indexPath.section) == 0 else { return false }
+            } else {
+                let height = collectionView.collectionViewLayout.layoutAttributesForItem(at: indexPath)?.frame.height
+                guard let height, height <= visibleRect.height else { return false }
+            }
+            scrollPosition = position.collectionViewPosition
+        }
+        collectionView.scrollToItem(at: indexPath, at: scrollPosition, animated: true)
+        return true
+    }
+
+    // 行き先まで 1 フレームずつ進め始める。
+    private func startCommandScroll(to destination: KsCommandScrollDestination) {
+        // 慣性や標準のアニメーションで動いている間の命令は、その動きを止めてから進める。
+        collectionView.setContentOffset(collectionView.contentOffset, animated: false)
+        commandScrollDestination = destination
+        commandScroll = KsCommandScroll()
+        commandScrollStart = nil
+        commandScrollIgnoresCurrentTouch = collectionView.isTracking
+        let target = KsDisplayLinkTarget { [weak self] link in
+            guard let self else {
+                link.invalidate()
+                return
+            }
+            commandScrollFrame(link)
+        }
+        let link = CADisplayLink(target: target, selector: #selector(KsDisplayLinkTarget.frame(_:)))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
+        link.add(to: .main, forMode: .common)
+        commandScrollLink = link
+    }
+
+    // 自前で進めている命令を、その場でやめる。動いていなければ何もしない。
+    private func stopCommandScroll() {
+        commandScrollLink?.invalidate()
+        commandScrollLink = nil
+        commandScrollDestination = nil
+        commandScrollStart = nil
+    }
+
+    // 新しい配列に行き先の項目が無ければ、動いている命令をその場でやめる。配列を当てる前にやめるのは、配置も
+    // 同時に変わる更新で、ふだんどおり今の位置を保たせるため。
+    private func stopCommandScrollIfDestinationDisappears(from configuration: KsCollectionConfiguration<Item>) {
+        guard let identifier = commandScrollDestination?.itemIdentifier else { return }
+        guard !configuration.items.contains(where: { configuration.id($0) == identifier.value }) else { return }
+        stopCommandScroll()
+    }
+
+    private func commandScrollFrame(_ link: CADisplayLink) {
+        if !collectionView.isTracking {
+            commandScrollIgnoresCurrentTouch = false
+        }
+        guard
+            let destination = commandScrollDestination,
+            collectionView.window != nil,
+            !collectionView.isTracking || commandScrollIgnoresCurrentTouch,
+            let target = targetOffset(for: destination)
+        else {
+            stopCommandScroll()
+            return
+        }
+        let start = commandScrollStart ?? link.timestamp
+        commandScrollStart = start
+        guard !isAwaitingReflow else { return }
+        let next = commandScroll.nextOffset(
+            from: collectionView.contentOffset.y,
+            to: target,
+            elapsed: link.targetTimestamp - start
+        )
+        guard commandScroll.isFinished else {
+            collectionView.setContentOffset(CGPoint(x: collectionView.contentOffset.x, y: next), animated: false)
+            return
+        }
+        // レイアウトを解いて列数の変化が分かったら、並びと位置が落ち着いた後のフレームで着地する。
         collectionView.layoutIfNeeded()
-        guard let first = targetOffset() else { return }
-        collectionView.setContentOffset(CGPoint(x: collectionView.contentOffset.x, y: first), animated: animated)
-        guard !animated else { return }
-        for _ in 0..<3 {
+        guard !isAwaitingReflow, isCommandScrolling else { return }
+        stopCommandScroll()
+        settle(at: destination)
+    }
+
+    // 動きを付けずに行き先へ合わせる。行と見出しの高さは表示されたときに推定から実測へ変わるため、送った先で
+    // レイアウトを確定させ、行き先が動かなくなるまで合わせ直す。
+    private func settle(at destination: KsCommandScrollDestination) {
+        for _ in 0..<8 {
             collectionView.layoutIfNeeded()
-            guard let next = targetOffset() else { return }
-            if abs(next - collectionView.contentOffset.y) >= 0.5 {
-                collectionView.setContentOffset(CGPoint(x: collectionView.contentOffset.x, y: next), animated: false)
-            }
+            guard let target = targetOffset(for: destination) else { return }
+            let isSettled = abs(target - collectionView.contentOffset.y) < 0.5
+            // 合っていても置き直す。中身が縮んで末尾を越えたときに UIKit が始める戻しの動きは、位置を置くまで
+            // 止まらず、着いた後に位置をずらす。
+            collectionView.setContentOffset(CGPoint(x: collectionView.contentOffset.x, y: target), animated: false)
+            if isSettled { return }
         }
+    }
+
+    // 今のレイアウトでの行き先の表示位置。スクロールできる範囲に収める。行き先の項目が無ければ nil。
+    //
+    // 位置の基準は、上下の内側余白を除いた範囲 (内側) とする。内側に収まらない高さの項目は、中央・末尾の指定でも
+    // 先頭に合わせる。
+    private func targetOffset(for destination: KsCommandScrollDestination) -> CGFloat? {
+        let insets = collectionView.adjustedContentInset
+        if case .contentBottom = destination { return clampedVerticalOffset(.greatestFiniteMagnitude) }
+        guard let identifier = destination.itemIdentifier else { return -insets.top }
+        guard
+            let indexPath = dataSource.indexPath(for: identifier),
+            let frame = collectionView.collectionViewLayout.layoutAttributesForItem(at: indexPath)?.frame
+        else {
+            return nil
+        }
+        // 内側の上端と下端 (一覧の枠の上端からの距離)。
+        let innerTop = insets.top + configuration.contentPadding.top
+        let innerBottom = collectionView.bounds.height - insets.bottom - configuration.contentPadding.bottom
+        let fitsInside = frame.height <= innerBottom - innerTop
+        let offset: CGFloat
+        switch destination {
+        case .item(_, position: .center) where fitsInside:
+            offset = frame.midY - (innerTop + innerBottom) / 2
+        case .item(_, position: .end) where fitsInside, .lastItem:
+            offset = frame.maxY - innerBottom
+        case .item, .contentTop, .contentBottom:
+            // 項目のグループの見出しが上端に固定されるなら、見出しと上の余白のうち、より下まで届く方の下に置く。
+            let headerHeight = pinnedGroupHeaderHeight(forSection: indexPath.section)
+            let headerBottom = headerHeight > 0 ? insets.top + pinnedGroupHeaderTopInset + headerHeight : 0
+            offset = frame.minY - max(innerTop, headerBottom)
+        }
+        return clampedVerticalOffset(offset)
     }
 
     // 保留中のスクロール命令を受けた順に実行する。並べ替えのドラッグ中は指の下の一覧を動かさないよう
-    // 溜めたままにし、ドラッグが終わって配列を当てた後に実行する (core/ADR-0007)。
+    // 溜めたままにし、ドラッグが終わって配列を当てた後に実行する (core/ADR-0007)。差分の適用中・構成を当てている
+    // 途中・塊の組み直しや位置の復元を待つ間も溜めたままにし、それぞれが終わった時点で実行する。
     func flushPendingCommands() {
-        guard !isReorderDragging else { return }
+        guard !pendingCommands.isEmpty, !isReorderDragging, !isApplyingSnapshot, !isUpdatingConfiguration else {
+            return
+        }
+        // 一覧の大きさや layout 値が変わった直後は、レイアウトを解いて初めて列数の変化が分かる。
+        collectionView.layoutIfNeeded()
+        guard !isAwaitingReflow else { return }
         let commands = pendingCommands
         pendingCommands.removeAll()
         commands.forEach(execute)

@@ -2,7 +2,7 @@
 // 置き場は 3 つに分かれる。
 // - 次のページの読み込み中 (`appendingIndicator`): 一覧の見えている範囲の下端に止めて重ね、項目はその裏を流れる
 // - 次のページの失敗・終端 (`*Footer`): 最後の項目の後ろ・ルートのフッターの前
-// - 0 件のときの 3 つ (`*Placeholder`): 一覧の見えている範囲の真ん中
+// - 0 件のときの 3 つ (`*Placeholder`): 項目の代わりに、ルートのヘッダーとフッターの間 (core/ADR-0039)
 internal enum KsPagingDisplay: Hashable, CaseIterable {
     // 次のページの読み込み中。
     case appendingIndicator
@@ -23,8 +23,8 @@ internal enum KsPagingDisplay: Hashable, CaseIterable {
         case bottomOverlay
         // 最後の項目の後ろ (ルートのフッターの枠の中)。
         case footer
-        // 一覧の見えている範囲の真ん中に重ねる。
-        case center
+        // 項目の代わりに、ルートのヘッダーとフッターの間に置く。
+        case itemsArea
     }
 
     // 状態と件数から、出す表示を決める。待機中、および項目があるときの取り直し中は何も出さない。
@@ -46,7 +46,7 @@ internal enum KsPagingDisplay: Hashable, CaseIterable {
         switch self {
         case .appendingIndicator: .bottomOverlay
         case .failedFooter, .endReachedFooter: .footer
-        case .loadingPlaceholder, .failedPlaceholder, .emptyPlaceholder: .center
+        case .loadingPlaceholder, .failedPlaceholder, .emptyPlaceholder: .itemsArea
         }
     }
 }

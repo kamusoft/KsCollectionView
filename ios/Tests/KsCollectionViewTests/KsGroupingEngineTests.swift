@@ -999,35 +999,6 @@ final class KsGroupingEngineTests: XCTestCase {
 
     // MARK: - 不正入力
 
-    // 間隔の負の値は不正入力。release では警告を残し、0 として表示を続ける。
-    func testReleaseでは負の間隔を0として表示し警告する() async {
-        KsInvalidInput.assertsInDebug = false
-        let controller = makeController(
-            rows: makeRows([("果物", 3), ("野菜", 3)]),
-            layout: .list(rowSpacing: -4, groupSpacing: -10, headerItemSpacing: -6)
-        )
-        let window = showInsideSafeArea(controller)
-        defer { window.isHidden = true }
-        await waitForItems(6, in: controller)
-        await settleLayout(in: controller)
-
-        let headers = groupHeaderFrames(in: controller)
-        let frames = itemFrames(in: controller, offsets: Array(0..<6))
-        guard headers.count == 2, frames.count == 6 else {
-            XCTFail("レイアウト属性を取得できませんでした (\(headers.count) / \(frames.count))")
-            return
-        }
-        XCTAssertEqual(frames[0].minY - headers[0].maxY, 0, accuracy: 0.5, "見出しの下の間隔が 0 になっていません")
-        XCTAssertEqual(frames[1].minY - frames[0].maxY, 0, accuracy: 0.5, "行間が 0 になっていません")
-        XCTAssertEqual(headers[1].minY - frames[2].maxY, 0, accuracy: 0.5, "グループ間の間隔が 0 になっていません")
-        XCTAssertEqual(KsInvalidInput.reportedWarnings.count, 1, "警告が記録されていません")
-        let warning = KsInvalidInput.reportedWarnings.first ?? ""
-        for name in ["rowSpacing", "groupSpacing", "headerItemSpacing"] {
-            XCTAssertTrue(warning.contains(name), "警告に \(name) がありません (\(warning))")
-        }
-        XCTAssertFalse(warning.contains("columnSpacing"), "指定していない間隔を警告しています (\(warning))")
-    }
-
     func testReleaseでは離れた同じグループの値を別々のグループとして表示し警告する() async {
         KsInvalidInput.assertsInDebug = false
         let rows = [

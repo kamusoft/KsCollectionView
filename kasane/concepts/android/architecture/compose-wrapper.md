@@ -54,7 +54,7 @@ flowchart TD
     KCV --> CTRL -- 命令を解決して state を動かす --> GRID
     SCOPE -. キー → Composable .-> ITEMS
     GRID -- drawWithContent --> IND
-    GRID -- "並べる順: ヘッダー → (見出し → 項目) × グループ → フッター" --> ROOT
+    GRID -- "並べる順: ヘッダー → (見出し → 項目) × グループ → フッター<br/>(0 件なら項目の代わりにページングの表示。paging-wrapper.md)" --> ROOT
     GRID --> GHDR
     GRID --> ITEMS
     ITEMS -- 項目ラッパー: 外側から内側へ --> ANIM --> SPACE --> SEP --> TAP --> BOX --> TPL
@@ -73,14 +73,14 @@ list も grid も同じ `LazyVerticalGrid` で描き、list は `GridCells.Fixed
 | `KsDiagnostics` | 診断を debug では `IllegalStateException` で止め、release では警告ログ (タグ `KsCollectionView`) にする。debug 判定は組み込み先アプリの debuggable フラグ。`WarnOnce` が同じ内容の警告を再コンポジションで繰り返さない |
 | `KsLayout` / `KsColumns` | layout 値の値型。不正値 (0 以下の列数・負の spacing) の診断と、負の間隔を 0 にした実効値。`GridCells` への変換は `BoxWithConstraints` で列数を決めてから行う |
 | `KsGroups` / `resolveGroups` / `KsGroupPlan` (`KsGroupPlan.kt`) | 配列を走査して同じグループの値が続く範囲をグループにし、離れて現れた同じ値と Bundle に載らないグループの値を診断に集める。構成表は項目の位置 ⇄ lazy の index の写像と、`KsGroupRows` (行の数え方) を持つ。表の大きさはグループの数に比例し、項目の数には比例しない。並べ替えの仮の並びでは、項目 1 件を別のグループへ移した構成表を `movingItem` で作る |
-| `KsGroupHeaderKey` / `KsRootSlotKey` | グループの見出しとルートのヘッダー / フッターの lazy のキー。ライブラリ内部の `Parcelable` で包み、項目の `key` と衝突させない (後述) |
+| `KsGroupHeaderKey` / `KsRootSlotKey` | グループの見出しとルートのヘッダー / フッター・ページングの 0 件の表示の lazy のキー。ライブラリ内部の `Parcelable` で包み、項目の `key` と衝突させない (後述) |
 | `KsGroupSpacing` / `ksItemSpacing` | 行間・見出しの下の間隔・グループ間の間隔を、項目の上下の余白として置く (後述) |
 | `ksListSeparator` (`KsListSeparator.kt`) | list のときだけ、各項目の前面 (`drawWithContent` で content 描画後) にグループの先頭行の上端と全項目の下端の線を全幅 1dp で描く。見出しが無ければ上端の線は最初のグループだけ (core/ADR-0016)。色は `listSeparatorColor` 未指定なら `KsListSeparatorDefaults` の既定の色 (ライト用とダーク用の 2 つ。core/ADR-0036) |
 | 項目のタップ | `onItemTap` / `onItemLongTap` のいずれかがあるときだけ `combinedClickable` で包む。indication は material3 の ripple (android/ADR-0003)。完全に透明な色を指定されたときは indication を付けない (core/ADR-0038)。並べ替えのスイッチが有効の間は `onItemLongTap` をハンドラに数えず、`onLongClick` も渡さない |
 | `ksAnimatedHeight` (`KsAnimatedHeight.kt`) | 行の高さ変化を補間し、補間中は content を現在の高さで測り直して描画を切り取る (android/ADR-0004)。content は上端固定・水平中央 (`Alignment.TopCenter` 相当。ios/ADR-0007 の規則) |
-| `ksAnimateItem` / `KsAnimatedItemBox` / `KsFullSpanBox` | 項目・グループの見出し・ルートのヘッダー / フッターに `animateItem` を付け、配列の差し替えによる移動と出入りをアニメーションで見せる (android/ADR-0006。後述)。並べ替えで持ち上げた項目は配置のアニメーションを外し、pin でコンポジションに留める |
+| `ksAnimateItem` / `KsAnimatedItemBox` / `KsFullSpanBox` | 項目・グループの見出し・ルートのヘッダー / フッターに `animateItem` を付け、配列の差し替えによる移動と出入りをアニメーションで見せる (android/ADR-0006。後述)。全幅の入れ物 `KsFullSpanBox` も、幅より狭い中身を水平の中央に置く (core/ADR-0040)。並べ替えで持ち上げた項目と、0 件のまま状態だけが変わったときのフッターは、配置のアニメーションを止める。持ち上げた項目は pin でコンポジションに留める |
 | `KsPositionKeeper` / `KsAppearingItems` (`KsAppearingItems.kt`) | 配列の差し替えと列数の変化の直前の配置から、端を表示中の端への挿入と、固定中の見出しの下の項目の位置を補う。末尾への挿入で表示範囲の外に足された項目は、最初に配置されたときにフェードさせる (後述) |
-| `KsTopSafeArea` / `ksPinnedHeaderSafeArea` (`KsTopSafeArea.kt`) | コレクションの上端・下端が安全領域に重なる長さ (`overlapPx` / `bottomOverlapPx`) を求め、固定中の見出しをその境目で止める (後述)。一覧に重ねる表示の位置にも使う |
+| `KsTopSafeArea` / `ksPinnedHeaderSafeArea` (`KsTopSafeArea.kt`) | コレクションの上端・下端が安全領域に重なる長さ (`overlapPx` / `bottomOverlapPx`) を求め、固定中の見出しをその境目で止める (後述)。一覧に重ねる表示と、ページングの 0 件の表示の位置にも使う |
 | `ksScrollIndicator` / `rememberKsScrollIndicatorVisibility` (`KsScrollIndicator.kt`) | `LazyVerticalGrid` の前面 (`drawWithContent`) に縦のインジケータを描く。見た目と時間は `KsScrollIndicatorDefaults` の定数 (iOS の既定の実測値)。表示の濃さは利用者のドラッグで始まったスクロール (慣性を含む) の間だけ 1 にし、止まって 1 秒後に 250 ms でフェードする。位置と長さは `LazyGridState.scrollIndicatorState` を `ksGroupedScrollIndicatorMetrics` で数え直して求める |
 | ページングと Pull to Refresh の部品 (`KsPagingRequester` / `KsPaging` / `KsPullRefresh` / `ksBlockingTouches`) | 次ページ要求の判定と待ち方、6 つの表示の置き場、引っ張りの受け付けとインジケータ。詳細は [Android ページングと Pull to Refresh の実現](paging-wrapper.md) |
 | `KsScrollController` / `KsScrollCommandReceiver` | 命令を receiver のキューに積み、コンポジション後に最新の配列で ID を項目の位置にし、`KsGroupPlan` の写像で lazy 上の置き場所 (index・上下の余白・固定される見出しのキー) へ解決して `LazyGridState` を動かす。未接続 no-op、複数接続は最後勝ち、メインスレッド契約。並べ替えで配列を保留している間は命令を取り出さない |
@@ -96,6 +96,8 @@ list も grid も同じ `LazyVerticalGrid` で描き、list は `GridCells.Fixed
 
 `animateScrollToItem(index, scrollOffset)` を 1 回だけ呼ぶ。`scrollOffset` は対象の高さの推定値 (可視なら実測、同じ `contentType` の可視項目の平均、無ければ可視項目全体の平均の順) から計算する。到着後の残差は、アニメーション時は進行方向と同じ向きで 4dp を超えるときだけ詰め、逆向きには補正しない。非アニメーション時は残差をそのまま詰める。「対象を先頭合わせで可視化してから `scrollBy` で中央へ寄せる」2 段階は、行き過ぎてから約 4 行分戻る動きになる。実機 A/B では、2 段階方式でスクロール方向が逆転するフレームが 15 あったのに対し、1 回集約では 0 になった。
 
+`contentPadding` の内側に収まらない高さの項目は、`Center` / `End` でも `Start` として扱う (`KsScrollTarget.positionFor`)。判定は、送る前に見積もった高さと、着いた後の実際の高さの 2 回行う。着いた後の判定を省くと、先頭に合わせて着いた項目を、着いた後の補正が中央や末尾まで動かしてしまう。末尾への命令 (`isContentEnd`) はこの扱いの対象にせず、高い要素でも下端を合わせる。送る前の見積もりが低すぎて中央・末尾へ送り、着いてから高いと分かったときは、先頭へ合わせる向きが進む向きと逆なら直さない。一方向で着地することを優先するためである。
+
 ### 区切り線は content の前面に描く
 
 `drawBehind` (背面) では不透明な背景を持つテンプレートで線が 1 本も見えず、iOS 側 (区切り線は content の前面 — [iOS コレクションエンジン](../../ios/architecture/collection-engine.md)) と食い違う。`drawWithContent { drawContent(); … }` で content の後に描く。項目単位の描画は `LazyVerticalGrid` の再利用と両立し、行間に区切り線用の item を挿入する形 (項目数が倍になり index 解決が複雑化) を避けられる。
@@ -106,11 +108,11 @@ list も grid も同じ `LazyVerticalGrid` で描き、list は `GridCells.Fixed
 
 ### 行の高さ変化は自前の補間で、補間中だけ測り直しと切り取りを行う
 
-`animateContentSize` は子を新しい自然高で測ってから報告するサイズだけを補間するため、縮む向きで content の下端が先に飛び、区切り線との間にページ背景の帯が出る (約 240 ms)。`ksAnimatedHeight` は補間中の高さで content を測り直し、渡した制約に従わない content が行の外へ描かれないよう補間中だけ描画を切り取る。切り取りは描画時に行い合成レイヤは作らない。最初の測定では補間せず、再利用で直前の項目の高さを持ち越さない。補間と `animateItem` の関係は下の「配置の変化は `animateItem` で見せ、高さの補間中は止める」。
+`animateContentSize` は子を新しい自然高で測ってから報告するサイズだけを補間するため、縮む向きで content の下端が先に飛び、区切り線との間にページ背景の帯が出る (約 240 ms)。`ksAnimatedHeight` は補間中の高さで content を測り直し、渡した制約に従わない content が行の外へ描かれないよう補間中だけ描画を切り取る。切り取りは描画時に行い合成レイヤは作らない。最初の測定では補間せず、再利用で直前の項目の高さを持ち越さない。補間の途中で画面の外へ出た行は、再び使われるときに測り直させる (`wasInterrupted`)。制約が同じなら Compose は測り直さないため、手当てが無いと途中の高さのまま止まる。補間と `animateItem` の関係は下の「配置の変化は `animateItem` で見せ、高さの補間中は止める」。
 
 ### 行間は項目の余白に置き、`spacedBy` を使わない
 
-`Arrangement.spacedBy` は全項目の間に一律の値しか入れられず、見出しとルートのヘッダー / フッターの前後だけ行間を外せない。そこで縦方向の並べ方は `Arrangement.Top` にし、行間・見出しの下の間隔・グループ間の間隔を `ksItemSpacing` で項目の上下の余白として置く。
+`Arrangement.spacedBy` は全項目の間に一律の値しか入れられず、見出しとルートのヘッダー / フッターの前後だけ行間を外せない。そこで縦方向の並べ方は `Arrangement.Top` にし (ページングの 0 件の表示を出している間だけ専用の並べ方。[paging-wrapper](paging-wrapper.md))、行間・見出しの下の間隔・グループ間の間隔を `ksItemSpacing` で項目の上下の余白として置く。
 
 | 間隔 | 置く場所 |
 |---|---|
@@ -122,7 +124,7 @@ list も grid も同じ `LazyVerticalGrid` で描き、list は `GridCells.Fixed
 
 ### 見出しとルートのヘッダー / フッターは内部の型でキーを付ける
 
-グループの見出しのキーは `KsGroupHeaderKey` (グループの値と、離れて現れた同じ値の何回目か) にする。キーが無いとグループの並べ替えで見出しが項目と一緒に動かず、項目の `key` と同じ名前空間に置くと項目のキーとグループの値が偶然一致したときに重複キーで落ちる。lazy のキーは状態保存に載る必要があるため `Parcelable` にし、中のグループの値にも Bundle に載る型を利用契約として求める (先頭の項目のキーから作ると先頭が入れ替わるたびに見出しが作り直され、`toString()` にすると異なる値が衝突する)。ルートのヘッダー / フッターも同じ理由で `KsRootSlotKey` を持つ。
+グループの見出しのキーは `KsGroupHeaderKey` (グループの値と、離れて現れた同じ値の何回目か) にする。キーが無いとグループの並べ替えで見出しが項目と一緒に動かず、項目の `key` と同じ名前空間に置くと項目のキーとグループの値が偶然一致したときに重複キーで落ちる。lazy のキーは状態保存に載る必要があるため `Parcelable` にし、中のグループの値にも Bundle に載る型を利用契約として求める (先頭の項目のキーから作ると先頭が入れ替わるたびに見出しが作り直され、`toString()` にすると異なる値が衝突する)。ルートのヘッダー / フッターとページングの 0 件の表示も同じ理由で `KsRootSlotKey` を持つ。
 
 `KsGroupPlan` は構成 (境目・グループの値・何回目か・並べ方) が等しい間は最初に作った表を使い続け、行の数え方や index の写像を作り直さない。グループの値の取り出し方 (ラムダ) は毎コンポジション作り直されうるので、取り出し方ではなく結果の構成で比べる。見出しに渡すグループの値だけは最新の結果から取る。
 
@@ -228,6 +230,6 @@ Compose の Lazy 系は重複 `key` と Bundle に載らない `key` を例外�
 - [Android 画像の先読みと KsImage の実現](image-pipeline.md) — 画像の先読み・`KsImage`・キャッシュ操作の Android 側の実現 (契約は [image-loading](../../core/core-model/image-loading.md))
 - [iOS コレクションエンジン](../../ios/architecture/collection-engine.md) — 同じ契約の iOS 側の実現
 - [Android 性能検証の手順](../../../handbook/android/performance-verification.md)、[スクロール性能の体感ゲート](../../../handbook/cross/scroll-performance-gate.md) — 性能の手順と合否の判定規則 (cross/ADR-0006)
-- android/ADR-0001 (LazyVerticalGrid 統一)、android/ADR-0002 (単一モジュールと版方針)、android/ADR-0003 (material3 と ripple)、android/ADR-0007 (並べ替えは自前で作る)、core/ADR-0036 (既定の色はライト / ダーク 2 組)
+- android/ADR-0001 (LazyVerticalGrid 統一)、android/ADR-0002 (単一モジュールと版方針)、android/ADR-0003 (material3 と ripple)、android/ADR-0007 (並べ替えは自前で作る)、core/ADR-0036 (既定の色はライト / ダーク 2 組)、core/ADR-0040 (狭い中身は中央に置く)
 - android/ADR-0004 (行の高さ変化の補間)、android/ADR-0006 (差分の移動・挿入・削除を `animateItem` で見せる。0004 を一部改訂)、core/ADR-0015 (グループの宣言)、core/ADR-0016 (グループごとの区切り線)
 - core/ADR-0007、core/ADR-0011、core/ADR-0017 (固定中の見出しを安全領域の境目で止める)、core/ADR-0018 (端を表示中の端への挿入)、ios/ADR-0007

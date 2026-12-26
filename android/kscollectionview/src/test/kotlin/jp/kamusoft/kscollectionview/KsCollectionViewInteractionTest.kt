@@ -35,10 +35,12 @@ import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onParent
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -388,6 +390,133 @@ internal class KsCollectionViewInteractionTest {
         assertNear(containerHeight / 2, center, "対象が表示範囲の中央に来る")
     }
 
+    /** 高さの不揃いな項目も、上下で違う余白の内側に合わせて着地する。 */
+    @Test
+    fun unevenItemsAlignInsideContentPadding() {
+        val controller = KsScrollController()
+        setUnevenContent(
+            controller,
+            contentPadding = { PaddingValues(top = 40.dp, bottom = 60.dp) },
+            oversizedIndex = 15,
+        )
+        for (index in listOf(8, 20, 10, 22)) {
+            for (position in KsScrollPosition.entries) {
+                runCommand(controller) { scrollTo("item-$index", position, animated = false) }
+                val height = unevenHeight(index, 15)
+                val top = when (position) {
+                    KsScrollPosition.Start -> 40.dp
+                    KsScrollPosition.Center -> 40.dp + (containerHeight - 100.dp - height) / 2
+                    KsScrollPosition.End -> containerHeight - 60.dp - height
+                }
+                assertNear(top, topOf("item-$index"), "$index 番・$position")
+            }
+        }
+    }
+
+    /** 画面の外で高くなったヘッダーのある一覧でも、先頭へ送るとヘッダーの全体が見える。 */
+    @Test
+    fun scrollToStartShowsWholeHeaderThatGrewOffscreen() {
+        val controller = KsScrollController()
+        var headerHeight by mutableStateOf(80.dp)
+        setUnevenContent(
+            controller,
+            contentPadding = { PaddingValues(top = 40.dp, bottom = 60.dp) },
+            oversizedIndex = 15,
+            headerHeight = { headerHeight },
+        )
+        for ((animated, height) in listOf(false to 420.dp, true to 300.dp)) {
+            runCommand(controller) { scrollTo("item-25", animated = false) }
+            composeTestRule.runOnUiThread { headerHeight = height }
+            composeTestRule.waitForIdle()
+            runCommand(controller) { scrollToStart(animated) }
+            assertNear(40.dp, topOf("header"), "ヘッダーの上端・動き $animated")
+            assertNear(40.dp + height, topOf("item-0"), "先頭の項目・動き $animated")
+        }
+    }
+
+    /** 余白の内側に収まらない項目は、中央・末尾の指定でも先頭合わせになる。 */
+    @Test
+    fun oversizedItemAlignsToStartForCenterAndEnd() {
+        val controller = KsScrollController()
+        var padding by mutableStateOf(PaddingValues(0.dp))
+        setUnevenContent(controller, contentPadding = { padding }, oversizedIndex = 15)
+
+        for ((top, bottom) in listOf(0.dp to 0.dp, 40.dp to 60.dp)) {
+            composeTestRule.runOnUiThread { padding = PaddingValues(top = top, bottom = bottom) }
+            for (position in listOf(KsScrollPosition.Center, KsScrollPosition.End)) {
+                val label = "上の余白 $top・$position"
+                runCommand(controller) { scrollToStart(animated = false) }
+                runCommand(controller) { scrollTo("item-15", position, animated = false) }
+                assertNear(top, topOf("item-15"), "遠くから動きなしで送る ($label)")
+
+                // 項目の上の方だけ・下の方だけが見えている位置から、動きを付けて送る。
+                runCommand(controller) { scrollTo("item-13", animated = false) }
+                runCommand(controller) { scrollTo("item-15", position) }
+                assertNear(top, topOf("item-15"), "上の方が見えている位置から送る ($label)")
+                runCommand(controller) { scrollTo("item-16", KsScrollPosition.End, animated = false) }
+                runCommand(controller) { scrollTo("item-15", position) }
+                assertNear(top, topOf("item-15"), "下の方が見えている位置から送る ($label)")
+            }
+        }
+    }
+
+    /** 固定の見出しがあれば、余白の内側に収まらない項目は見出しと上の余白のうち下まで届く方の下に置く。 */
+    @Test
+    fun oversizedItemAlignsBelowPinnedHeader() {
+        val controller = KsScrollController()
+        var padding by mutableStateOf(PaddingValues(0.dp))
+        setUnevenContent(controller, contentPadding = { padding }, oversizedIndex = 15, pinnedHeaders = true)
+
+        for (top in listOf(0.dp, 20.dp, 120.dp)) {
+            composeTestRule.runOnUiThread { padding = PaddingValues(top = top, bottom = 30.dp) }
+            for (position in KsScrollPosition.entries) {
+                runCommand(controller) { scrollToStart(animated = false) }
+                runCommand(controller) { scrollTo("item-15", position, animated = false) }
+                // 項目 15 のグループの見出しの高さは 70dp。
+                assertNear(maxOf(top, 70.dp), topOf("item-15"), "上の余白 $top・$position")
+            }
+        }
+    }
+
+    /** 末尾への命令は、内側に収まらない最後の要素でも下端を内側の末尾に合わせ、向きを変えずに着く。 */
+    @Test
+    fun scrollToEndAlignsBottomOfOversizedLastElement() {
+        val controller = KsScrollController()
+        var footerHeight by mutableStateOf<Dp?>(null)
+        setUnevenContent(
+            controller,
+            contentPadding = { PaddingValues(top = 40.dp, bottom = 60.dp) },
+            oversizedIndex = 29,
+            footerHeight = { footerHeight },
+        )
+
+        for (footer in listOf(null, 1_000.dp)) {
+            composeTestRule.runOnUiThread { footerHeight = footer }
+            val last = if (footer == null) "item-29" else "footer"
+            for (animated in listOf(false, true)) {
+                runCommand(controller) { scrollToStart(animated = false) }
+                runCommand(controller) { scrollToEnd(animated) }
+                assertNear(containerHeight - 60.dp, bottomOf(last), "$last・動き $animated")
+            }
+        }
+
+        // 最後の項目の途中を見ている位置からは、項目の先頭へ戻らずに末尾へ進む。
+        composeTestRule.runOnUiThread { footerHeight = null }
+        runCommand(controller) { scrollTo("item-29", animated = false) }
+        val scrolled = with(composeTestRule.density) { 200.dp.toPx() }
+        composeTestRule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, scrolled) }
+        composeTestRule.waitForIdle()
+        assertTrue("項目の途中を見ている (実測 ${topOf("item-29")})", topOf("item-29") < (-100).dp)
+        val samples = recordScrollDuringCommand(
+            controller = controller,
+            contentOffsetOf = { index -> (0 until index).fold(0.dp) { sum, i -> sum + unevenHeight(i, 29) } },
+        ) {
+            controller.scrollToEnd()
+        }
+        assertNoReversal(samples)
+        assertNear(containerHeight - 60.dp, bottomOf("item-29"), "途中から末尾へ")
+    }
+
     /** 配列の差し替えと同じ処理で出した命令は、差し替え後の配列で解決される。 */
     @Test
     fun scrollToEndReachesItemAddedInTheSameFrame() {
@@ -672,11 +801,12 @@ internal class KsCollectionViewInteractionTest {
     ): kotlin.collections.List<Dp> {
         composeTestRule.mainClock.autoAdvance = false
         composeTestRule.waitForIdle()
+        val count = controller.processedCommandCount + 1
         val samples = mutableListOf(currentScrollDp(contentOffsetOf))
         composeTestRule.runOnUiThread { issue() }
 
         val deadline = System.nanoTime() + 30_000_000_000L
-        while (controller.processedCommandCount < 1) {
+        while (controller.processedCommandCount < count) {
             if (System.nanoTime() > deadline) {
                 fail("命令が処理されない (実測のスクロール量 ${samples.map { it.value }})")
             }
@@ -749,6 +879,16 @@ internal class KsCollectionViewInteractionTest {
     private fun topOf(tag: String): Dp =
         composeTestRule.onNodeWithTag(tag).getUnclippedBoundsInRoot().top
 
+    private fun bottomOf(tag: String): Dp =
+        composeTestRule.onNodeWithTag(tag).getUnclippedBoundsInRoot().bottom
+
+    /** 命令を 1 つ出し、処理し切られるまで待つ。 */
+    private fun runCommand(controller: KsScrollController, issue: KsScrollController.() -> Unit) {
+        val count = controller.processedCommandCount + 1
+        composeTestRule.runOnUiThread { controller.issue() }
+        awaitCommands(controller, count)
+    }
+
     /**
      * 命令が処理し切られるまで待つ。
      *
@@ -814,6 +954,51 @@ internal class KsCollectionViewInteractionTest {
                     header = header,
                     contentPadding = contentPadding,
                 )
+            }
+        }
+    }
+
+    /** 高さの不揃いな項目の高さ。[oversizedIndex] の項目だけ、表示範囲に収まらない高さにする。 */
+    private fun unevenHeight(index: Int, oversizedIndex: Int): Dp =
+        if (index == oversizedIndex) 900.dp else (50 + index * 37 % 90).dp
+
+    /** 高さの不揃いな項目と見出しを持つコレクション。グループは 10 件ごとに分ける。 */
+    private fun setUnevenContent(
+        controller: KsScrollController,
+        contentPadding: () -> PaddingValues,
+        oversizedIndex: Int,
+        pinnedHeaders: Boolean = false,
+        headerHeight: () -> Dp? = { null },
+        footerHeight: () -> Dp? = { null },
+    ) {
+        fun indexOf(item: TestItem) = item.id.removePrefix("item-").toInt()
+        val items = testItems(itemCount)
+        composeTestRule.setContent {
+            TestContainer(containerWidth, containerHeight) {
+                KsCollectionView(
+                    items = items,
+                    key = { it.id },
+                    contentPadding = contentPadding(),
+                    header = headerHeight()?.let { height ->
+                        { Box(Modifier.fillMaxWidth().height(height).testTag("header")) }
+                    },
+                    footer = footerHeight()?.let { height ->
+                        { Box(Modifier.fillMaxWidth().height(height).testTag("footer")) }
+                    },
+                    groups = if (pinnedHeaders) {
+                        KsGroups(by = { indexOf(it) / 10 }) { group, _ ->
+                            Box(Modifier.fillMaxWidth().height((40 + group * 30).dp))
+                        }
+                    } else {
+                        null
+                    },
+                    scrollController = controller,
+                    listSeparators = false,
+                ) {
+                    template { item ->
+                        Box(Modifier.fillMaxWidth().height(unevenHeight(indexOf(item), oversizedIndex)).testTag(item.id))
+                    }
+                }
             }
         }
     }

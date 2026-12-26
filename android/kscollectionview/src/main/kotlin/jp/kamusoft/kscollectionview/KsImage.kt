@@ -7,6 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -108,7 +109,12 @@ public fun KsImage(
     val contentScale = contentMode.toContentScale()
     // 画像の説明は状態によらず同じ位置 (根) に置く。状態ごとに付けると、読み込み中や失敗の
     // 間だけ読み上げの対象から消えてしまう。
-    Box(modifier = modifier.clipToBounds().imageSemantics(contentDescription)) {
+    // 利用者が渡した読み込み中・失敗の表示は、枠より小さければ枠の中央に置く。置き方だけを決め、中身を枠まで
+    // 広げない (大きさを与えていない画像の枠の大きさを変えないため)。
+    Box(
+        modifier = modifier.clipToBounds().imageSemantics(contentDescription),
+        contentAlignment = Alignment.Center,
+    ) {
         when (source) {
             // 同梱したリソースは同期で読めるため、ローダーを通さず読み込み中の状態も経由しない。
             is KsImageSource.Resource ->
@@ -204,7 +210,7 @@ private fun KsLoaderImageContent(
     key(source, reloadToken) {
         // 引き当ても要求の縮小指定も表示枠の大きさで決まる。最初の構成で済ませないと読み込み中の
         // 表示が一瞬挟まるため、制約をその場で読める入れ物で受ける。
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             val width = if (constraints.hasBoundedWidth) constraints.maxWidth else 0
             val height = if (constraints.hasBoundedHeight) constraints.maxHeight else 0
             // 枠の大きさが変わったときも引き当てからやり直す。新しい枠に対して許容範囲の内側に
@@ -331,7 +337,7 @@ private fun KsDeferredImageBody(
             onFailure = { failed.value = true },
         )
     }
-    Box(modifier = Modifier.fillMaxSize().then(element)) {
+    Box(modifier = Modifier.fillMaxSize().then(element), contentAlignment = Alignment.Center) {
         if (loading != null) KsLoadingSlotUntilReady(imageReady, loading)
     }
 }
@@ -497,7 +503,7 @@ private fun KsRequestedImageContent(
 }
 
 @Composable
-private fun KsResourceImageContent(
+private fun BoxScope.KsResourceImageContent(
     source: KsImageSource.Resource,
     contentScale: ContentScale,
     failure: (@Composable () -> Unit)?,
@@ -522,7 +528,8 @@ private fun KsResourceImageContent(
         // 画像の説明はこのコンポーネントの根に付く。状態が変わっても読み上げから消えないよう、
         // ここでは重ねて付けない。
         contentDescription = null,
-        modifier = Modifier.fillMaxSize(),
+        // 画像が枠を埋めないとき (高さの上限が無く、最小の高さだけがある枠) は、枠の左上に置く。
+        modifier = Modifier.align(Alignment.TopStart).fillMaxSize(),
         contentScale = contentScale,
     )
 }

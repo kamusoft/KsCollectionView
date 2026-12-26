@@ -3,15 +3,23 @@ package jp.kamusoft.kscollectionview
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 
-/** ID 指定スクロールで項目を置く位置です。 */
+/**
+ * ID 指定スクロールで項目を置く位置です。
+ *
+ * 位置の基準は、一覧の表示範囲から `contentPadding` を除いた範囲です。項目がこの範囲に収まらない高さの
+ * ときは、[Center] と [End] も [Start] と同じ位置になります。
+ *
+ * 例外として、画面の外の高い項目へアニメーションつきで送ると、行き過ぎて戻る動きを避けるために、
+ * 指定した位置のまま止まることがあります。
+ */
 public enum class KsScrollPosition {
-    /** 表示範囲の先頭に合わせます。 */
+    /** 範囲の先頭に合わせます。項目のグループの見出しが上端に固定されるときは、見出しに隠れない位置に置きます。 */
     Start,
 
-    /** 表示範囲の中央に合わせます。 */
+    /** 範囲の中央に合わせます。 */
     Center,
 
-    /** 表示範囲の末尾に合わせます。 */
+    /** 範囲の末尾に合わせます。 */
     End,
 }
 
@@ -35,7 +43,8 @@ public class KsScrollController {
     /**
      * 指定した ID の要素までスクロールします。
      *
-     * 配列に存在しない ID を指定した場合は何も起きません。
+     * 要素は、`contentPadding` を除いた範囲の [position] の位置に現れます。スクロールできる範囲の端を越える
+     * 位置には動かず、端で止まります。配列に存在しない ID を指定した場合は何も起きません。
      *
      * @param id スクロール先の要素の安定 ID
      * @param position 要素を置く位置
@@ -60,6 +69,9 @@ public class KsScrollController {
 
     /**
      * 末尾までスクロールします。
+     *
+     * 最後の要素 (フッターがあればフッター) の下端を、高さによらず、`contentPadding` を除いた範囲の末尾に
+     * 合わせます。
      *
      * @param animated アニメーションさせるかどうか
      */

@@ -32,11 +32,19 @@ import androidx.compose.ui.graphics.Color
  * 画面を閉じても続けたい読み込みは、呼び出し側の ViewModel のスコープで始めてください。
  *
  * 状態が [KsPagingState.Appending] の間は、項目があれば一覧の見えている範囲の下端に、項目が 1 件も
- * 無ければ一覧の真ん中に、標準の読み込み中の表示が出ます。見えている範囲の下端の表示はスクロールしても
- * 動かず、項目はその裏を流れます。失敗・終端の表示は最後の項目の後ろに、空の表示は一覧の真ん中に出ますが、
+ * 無ければ項目の代わりに、標準の読み込み中の表示が出ます。見えている範囲の下端の表示はスクロールしても
+ * 動かず、項目はその裏を流れます。失敗・終端の表示は最後の項目の後ろに、空の表示は項目の代わりに出ますが、
  * 既定では何も出ません。6 つの表示はそれぞれの引数で差し替えられます。読み込み中の既定を消したいときは、
  * 何も描かない Composable を渡してください。標準の読み込み中の表示の色は、`KsCollectionView` の
  * `loadingIndicatorColor` で指定できます (省略するとテーマの primary)。差し替えた表示には効きません。
+ *
+ * 項目が 1 件も無いときの表示 (読み込み中・失敗・空) は、一覧のヘッダーとフッターの間に、中身の一部として
+ * 置きます。残りの高さがあればその真ん中に出て、フッターは見えている範囲の下端まで下がります。足りなければ
+ * ヘッダーのすぐ下に出て、中身と一緒にスクロールします。ヘッダーもフッターも無い一覧では、上下のシステム
+ * バーを除いた見えている範囲の真ん中に出ます。`Modifier.fillMaxSize()` を付けた表示は、残りの高さいっぱいに
+ * 広がります。大きさを受け取ってから中身を決める Composable (`BoxWithConstraints`・`LazyColumn` など) を含む
+ * 表示は、残りの高さ (残りが少なければ見えている範囲の高さ) までに切り詰めて測るため、それより高くなる
+ * 中身は、表示の中で縦にスクロールさせてください。
  *
  * ページングを付けた一覧では、状態が [KsPagingState.Refreshing] の間に配列を差し替えると、差し替えと
  * 同時にコンテンツの先頭を表示します。また、状態が [KsPagingState.EndReached] になるまでは、末尾を
@@ -67,14 +75,14 @@ import androidx.compose.ui.graphics.Color
  * @property endReachedFooter 項目があり、状態が [KsPagingState.EndReached] のときに最後の項目の後ろへ
  *   出す表示。省略すると何も出ません
  * @property loadingPlaceholder 項目が 1 件も無く、状態が [KsPagingState.Appending] か
- *   [KsPagingState.Refreshing] のときに一覧の真ん中へ出す表示。省略すると標準の読み込み中の表示が出ます。
+ *   [KsPagingState.Refreshing] のときに項目の代わりに出す表示。省略すると標準の読み込み中の表示が出ます。
  *   標準の表示の色は `KsCollectionView` の `loadingIndicatorColor` で指定できます。差し替えた表示には
  *   色の指定は効きません
- * @property failedPlaceholder 項目が 1 件も無く、状態が [KsPagingState.Failed] のときに一覧の真ん中へ
+ * @property failedPlaceholder 項目が 1 件も無く、状態が [KsPagingState.Failed] のときに項目の代わりに
  *   出す表示。再試行の操作を受け取ります。Pull to Refresh を付けていても、再試行で呼ばれるのは
  *   [onLoadMore] です。省略すると何も出ません
- * @property emptyPlaceholder 項目が 1 件も無く、状態が [KsPagingState.EndReached] のときに一覧の
- *   真ん中へ出す表示。省略すると何も出ません
+ * @property emptyPlaceholder 項目が 1 件も無く、状態が [KsPagingState.EndReached] のときに項目の
+ *   代わりに出す表示。省略すると何も出ません
  */
 public class KsPaging(
     public val state: KsPagingState,
@@ -87,6 +95,11 @@ public class KsPaging(
     public val failedPlaceholder: (@Composable (retry: () -> Unit) -> Unit)? = null,
     public val emptyPlaceholder: (@Composable () -> Unit)? = null,
 ) {
+    /** 項目が 0 件のとき、今の状態で出す表示があるか。 */
+    internal val hasEmptyDisplay: Boolean
+        get() = KsPagingDisplay.resolve(state, isEmpty = true)
+            ?.let { content(it, retry = {}, loadingIndicatorColor = null) } != null
+
     /**
      * 表示 [display] の中身。差し替えていない読み込み中は標準の読み込み中の表示、差し替えていない
      * 失敗・終端・空は null (何も出さない)。

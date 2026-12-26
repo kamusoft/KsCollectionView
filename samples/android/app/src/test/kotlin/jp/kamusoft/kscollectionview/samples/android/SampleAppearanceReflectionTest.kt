@@ -2,6 +2,7 @@ package jp.kamusoft.kscollectionview.samples.android
 
 import android.content.Context
 import android.content.res.Configuration
+import android.view.WindowInsetsController
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -18,7 +19,8 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * 保存した外観が Activity の表示モードに上書きされ、配色の組と Material の配色に届くことを確かめる。
+ * 保存した外観が Activity の表示モードに上書きされ、ステータスバーのアイコンの明暗・配色の組・Material の
+ * 配色に届くことを確かめる。
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], qualifiers = "w400dp-h800dp")
@@ -44,22 +46,39 @@ class SampleAppearanceReflectionTest {
     }
 
     @Test
-    fun `ダークを保存すると端末がライトでも Activity の表示モードがダークになる`() {
+    fun `ダークを保存すると端末がライトでも Activity の表示モードがダークになりアイコンは明るくなる`() {
         SampleAppearanceStore.save(context, SampleAppearance.Dark)
-        assertEquals(SampleAppearance.Dark to Configuration.UI_MODE_NIGHT_YES, launchAndReadNightMode())
+        assertEquals(
+            LaunchedAppearance(SampleAppearance.Dark, Configuration.UI_MODE_NIGHT_YES, hasDarkIcons = false),
+            launchAndReadAppearance(),
+        )
     }
 
     @Test
     @Config(qualifiers = "night")
-    fun `ライトを保存すると端末がダークでも Activity の表示モードがライトになる`() {
+    fun `ライトを保存すると端末がダークでも Activity の表示モードがライトになりアイコンは暗くなる`() {
         SampleAppearanceStore.save(context, SampleAppearance.Light)
-        assertEquals(Configuration.UI_MODE_NIGHT_NO, launchAndReadNightMode().second)
+        assertEquals(
+            LaunchedAppearance(SampleAppearance.Light, Configuration.UI_MODE_NIGHT_NO, hasDarkIcons = true),
+            launchAndReadAppearance(),
+        )
     }
 
     @Test
     @Config(qualifiers = "night")
-    fun `システムでは端末の表示モードがそのまま効く`() {
-        assertEquals(Configuration.UI_MODE_NIGHT_YES, launchAndReadNightMode().second)
+    fun `システムでは端末のダークがそのまま効きアイコンは明るくなる`() {
+        assertEquals(
+            LaunchedAppearance(SampleAppearance.System, Configuration.UI_MODE_NIGHT_YES, hasDarkIcons = false),
+            launchAndReadAppearance(),
+        )
+    }
+
+    @Test
+    fun `システムでは端末のライトがそのまま効きアイコンは暗くなる`() {
+        assertEquals(
+            LaunchedAppearance(SampleAppearance.System, Configuration.UI_MODE_NIGHT_NO, hasDarkIcons = true),
+            launchAndReadAppearance(),
+        )
     }
 
     @Test
@@ -97,13 +116,31 @@ class SampleAppearanceReflectionTest {
         assertEquals(SamplePalette.Light, palette)
     }
 
-    /** MainActivity を起動し、保存済みの外観と Activity の表示モードの夜間の部分を読む。 */
-    private fun launchAndReadNightMode(): Pair<SampleAppearance, Int> =
+    /**
+     * MainActivity を起動して読んだ外観。
+     *
+     * @property saved 保存済みの外観
+     * @property nightMode Activity の表示モードの夜間の部分
+     * @property hasDarkIcons ステータスバーのアイコンを、明るい下地の上で読める暗い色で描かせているか
+     */
+    private data class LaunchedAppearance(
+        val saved: SampleAppearance,
+        val nightMode: Int,
+        val hasDarkIcons: Boolean,
+    )
+
+    /** MainActivity を起動し、保存済みの外観・Activity の表示モード・ステータスバーのアイコンの明暗を読む。 */
+    private fun launchAndReadAppearance(): LaunchedAppearance =
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            var result: Pair<SampleAppearance, Int>? = null
+            var result: LaunchedAppearance? = null
             scenario.onActivity { activity ->
-                result = SampleAppearanceStore.load(activity) to
-                    (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK)
+                val statusBarAppearance = checkNotNull(activity.window.insetsController).systemBarsAppearance
+                result = LaunchedAppearance(
+                    saved = SampleAppearanceStore.load(activity),
+                    nightMode = activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK,
+                    hasDarkIcons =
+                        statusBarAppearance and WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS != 0,
+                )
             }
             checkNotNull(result)
         }

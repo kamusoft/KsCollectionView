@@ -4,7 +4,13 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.util.Log
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -16,10 +22,15 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.SubcomposeLayoutState
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import coil3.ColorImage
@@ -1290,6 +1301,82 @@ internal class KsImageTest {
 
         awaitCondition("失敗のスロットが現れない") {
             composeTestRule.countNodesWithTag("failure") > 0
+        }
+    }
+
+    /**
+     * 枠より小さい読み込み中・失敗のスロットは、どの経路で出しても枠の中央に置く。枠いっぱいのスロットは枠の
+     * 全体を占め、枠の大きさはどちらでも変わらない。
+     */
+    @Test
+    fun slotsAreCenteredWithoutChangingTheFrame() {
+        val sized = Modifier.size(100.dp, 60.dp)
+        // 高さの上限が無く、最小の高さだけがある枠。取得を始めないため、同梱でなければ読み込み中のまま。
+        val unsized = Modifier.width(100.dp).heightIn(min = 60.dp)
+        var fails by mutableStateOf(false)
+        var fillsFrame by mutableStateOf(false)
+        val frames: (Boolean) -> List<Triple<String, KsImageSource, Modifier>> = { failing ->
+            listOf(
+                Triple("取得", KsImageSource.Remote("https://example.com/slot-$failing.jpg"), sized),
+                Triple("先読み待ち", KsImageSource.Remote("https://example.com/slot-pending-$failing.jpg"), sized),
+                Triple("同梱", KsImageSource.Resource(0), sized),
+                Triple("高さ未定", KsImageSource.Remote("https://example.com/slot-unsized-$failing.jpg"), unsized),
+                Triple("高さ未定の同梱", KsImageSource.Resource(0), unsized),
+                Triple("大きさなしの同梱", KsImageSource.Resource(0), Modifier),
+            )
+        }
+        for (failing in listOf(false, true)) registerPendingPrefetch(frames(failing)[1].second, 100, 60)
+        behavior = ScriptedFetcher.Behavior.Hang
+        composeTestRule.setContent {
+            Column(Modifier.width(300.dp).verticalScroll(rememberScrollState())) {
+                key(fails) {
+                    for ((name, source, modifier) in frames(fails)) {
+                        val slot: @Composable (String) -> Unit = { kind ->
+                            val size = if (fillsFrame) Modifier.fillMaxSize() else Modifier.size(20.dp, 10.dp)
+                            Box(size.testTag("$name $kind"))
+                        }
+                        KsImage(
+                            source = source,
+                            modifier = modifier.testTag(name),
+                            loading = { slot("loading") },
+                            failure = { slot("failure") },
+                        )
+                    }
+                }
+            }
+        }
+
+        for (failing in listOf(false, true)) {
+            behavior = if (failing) ScriptedFetcher.Behavior.Fail else ScriptedFetcher.Behavior.Hang
+            composeTestRule.runOnUiThread {
+                fillsFrame = false
+                fails = failing
+            }
+            for ((name, source, modifier) in frames(failing)) {
+                val kind = if (source is KsImageSource.Resource || (failing && modifier == sized)) "failure" else "loading"
+                awaitCondition("$name の $kind が現れない") { composeTestRule.countNodesWithTag("$name $kind") == 1 }
+                val (width, height) = if (modifier == Modifier) 20.dp to 10.dp else 100.dp to 60.dp
+                assertPlacedInFrame(name, kind, width, height, slotWidth = 20.dp, slotHeight = 10.dp)
+            }
+            composeTestRule.runOnUiThread { fillsFrame = true }
+            composeTestRule.waitForIdle()
+            for ((name, source, _) in frames(failing).take(3)) {
+                val kind = if (failing || source is KsImageSource.Resource) "failure" else "loading"
+                assertPlacedInFrame(name, kind, 100.dp, 60.dp, slotWidth = 100.dp, slotHeight = 60.dp)
+            }
+        }
+    }
+
+    /** 枠の大きさと、スロットの大きさと、スロットの中心が枠の中心にあることを確かめる。 */
+    private fun assertPlacedInFrame(name: String, kind: String, width: Dp, height: Dp, slotWidth: Dp, slotHeight: Dp) {
+        val frame = composeTestRule.onNodeWithTag(name, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val slot = composeTestRule.onNodeWithTag("$name $kind", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val expected = listOf(width, height, slotWidth, slotHeight, (width - slotWidth) / 2, (height - slotHeight) / 2)
+        val measured = listOf(
+            frame.width, frame.height, slot.width, slot.height, slot.left - frame.left, slot.top - frame.top,
+        )
+        for ((want, got) in expected.zip(measured)) {
+            assertEquals("$name $kind (期待 $expected / 実測 $measured)", want.value, got.value, 0.6f)
         }
     }
 
