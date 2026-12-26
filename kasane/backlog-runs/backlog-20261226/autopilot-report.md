@@ -1,19 +1,19 @@
 # 自律実行の報告: backlog-20261226 (2026-12-27)
 
 起点: `develop` の `8d2efea` / 統合ブランチ: `autopilot/backlog-20261226` / 止めた理由: 全項目が完了か保留
-項目: 完了 5 / 保留 1 / ksn-conductor の起動 11 回 / 予算の上限 18 回
+項目: 完了 6 / 保留 0 (無人の実行を終えた時点では完了 5・保留 1。保留の 1 件は、オーナーの判断のあとに直して取り込んだ) / ksn-conductor の起動 11 回 / 予算の上限 18 回
 
 ## 完了条件
 | # | 条件 | 判定 | 根拠 |
 |---|---|---|---|
-| 1 | 対象の各項目の状態表の行が `完了` か `保留` | 満たす | `autopilot-state.md` (完了 5・保留 1) |
-| 2 | 統合確認のビルドとテストが統合ブランチの先頭で通り、所要時間の上限に収まる | 満たす (余裕は小さい) | 先頭 `2141d0a` で、iOS 本体 642・iOS Sample 48・Android 本体 547・Android Sample 164 件、失敗 0・スキップ 0。4 系統の合計は 9 分 46 秒 (上限 10 分)。測ったときは、同じ機械で別のプロジェクトの処理が重なっていた。重なりの無い測定では 8 分 8 秒 (開始時は 7 分 55 秒)。lint と `scripts/ci/` の検査も違反なし |
+| 1 | 対象の各項目の状態表の行が `完了` か `保留` | 満たす | `autopilot-state.md` (完了 6) |
+| 2 | 統合確認のビルドとテストが統合ブランチの先頭で通り、所要時間の上限に収まる | 満たす (余裕は小さい) | コードの最後のマージ `0fd5813` で、iOS 本体 642・iOS Sample 48・Android 本体 547・Android Sample 164 件、失敗 0・スキップ 0。4 系統の合計は 8 分 41 秒 (上限 10 分。開始時は 7 分 55 秒)。その前の受け入れ検証 (`2141d0a`) は、別のプロジェクトの処理と重なって 9 分 46 秒。iOS 本体は iOS 17.5 でも 642 件・失敗 0。lint と `scripts/ci/` の検査も違反なし |
 
 ## 項目ごとの結果
 | 項目 (change-id) | 級 | 結果 | 原因と直し方 | レビュー / verify | マージの SHA |
 |---|---|---|---|---|---|
 | ios-root-header-height-not-remeasured | S | 完了 | 表示中にルートのヘッダー / フッターの中身の高さが変わっても、枠が前の高さのまま残って中身が切れていた。中身を外さずに測り直して枠を合わせるようにした | review-006 APPROVED / 対象外 | `82a63b3` |
-| ios-adaptive-color-settings-before-ios-18 | S | 保留 | 利用者の使い方 (SwiftUI の画面に置いた一覧) では、iOS 17.5 でも再現しなかった。本体は変えていない | 対象外 | — |
+| ios-adaptive-color-settings-before-ios-18 | S | 完了 | 利用者の使い方 (SwiftUI の画面に置いた一覧) では、iOS 17.5 でも再現しなかった。本体は変えず、iOS 17.5 で落ちていたテスト 2 件を直した | review-001 APPROVED / 対象外 | `0fd5813` |
 | ios-invalid-input-handling-gaps | S | 完了 | リリースビルドで、誤ったレイアウトの値 (最小の幅 0・有限でない間隔など) が落ちるか、警告なしに続いていた。同じテンプレートのキーの二重登録とあわせて 1 つの窓口で検査し、デバッグビルドでは停止、リリースビルドでは警告を出して表示を続ける | review-002 APPROVED / 対象外 | `0c1b402` |
 | android-sample-status-bar-contrast | S | 完了 | Sample が上端のアイコンの明暗を指定しておらず、Android 15 以降で明るい下地に白い時刻と電池が載っていた。`enableEdgeToEdge()` を呼んで Sample の外観に合わせ、README の 6 枚を撮り直した | review-001 APPROVED / 対象外 | `8665b75` |
 | no-item-placeholder-overlaps-tall-header | M | 完了 | 項目が 0 件のときの表示を画面の真ん中に重ねていたため、高いヘッダーの操作を隠していた。ヘッダーとフッターの間に中身の一部として置いた (両プラットフォーム) | review-005 APPROVED / verify-003 VALID / 相方のレビュー 4 回 | `64edf82` |
@@ -33,20 +33,18 @@ platform-placement-parity-check は、委任状の推定では M だったが、
 ## 片付け
 - 残した worktree: なし
 - ゴミ箱に入れた DerivedData: なし (worktree と一緒に消えた)
-- 残している端末: この実行で作ったシミュレータ 6 台とエミュレータの定義 3 つ (名前はどれも `ksn-backlog-20261226-` で始まる)。保留の続きで使えるように残してある。記録のアーカイブのときに消す
+- 残している端末: この実行で作ったシミュレータ 6 台とエミュレータの定義 3 つ (名前はどれも `ksn-backlog-20261226-` で始まる)。すべて止めてある。記録のアーカイブのときに消す
 - 事前点検での出来事: 片付けの確認で、アーカイブ済みの change 4 件の空のフォルダ (`ui/verification/`) を消し、作り直した。ファイルは含まれていなかった
 
 ## オーナーに判断してほしいこと
 
-### 保留: ios-adaptive-color-settings-before-ios-18 (iOS 17 のダークで、指定した色がライト用のまま出る)
-- 位置: 起票消化の 6 項目のうちの 1 件。本体は変えていない。記録は、項目のブランチ `autopilot/backlog-20261226--ios-adaptive-color-settings-before-ios-18` の exploration.md と evidence/ios17-hosted-measurement.md
-- 発見: 一覧を SwiftUI の画面に置く使い方では、iOS 17.5 でも、区切り線・タップしたときの色・Pull to Refresh の色が外観どおりに切り替わった (外観の変え方 4 通り)。ライトの値に固定されるのは、内部のコントローラを UIKit の画面に直接置いたテストと、起票のもとになった単体の実行ファイルだけで、利用者はこの状態を作れない
-- 既知の材料: iOS 17.5 では、既存のテスト 1 件 (`KsLoadingIndicatorColorTests`) が、この置き方のために落ち続けている。iOS 16 と実機は確かめていない
-- 選択肢:
-  - **A (推奨)**: 本体は変えず、落ちるテスト 1 件を、一覧を SwiftUI の画面に置く形に直す。iOS 17.5 のテストが全件通る状態に戻る見込み (まだ直して流してはいない)
-  - B: 何も変えずに起票を破棄する。iOS 17.5 で 1 件の失敗が残る
-  - C: 最初の決定どおり本体を直す。利用者から見える結果は変わらず、iOS 17 だけの分岐が本体に増える
-- 決めないとどうなるか: 利用者への影響は無い。iOS 17.5 でテストを流すと、1 件が失敗し続ける
+なし。
+
+保留だった ios-adaptive-color-settings-before-ios-18 は、オーナーが 2026-12-27 に「テストだけ直す」を選び、完了した。
+
+- 保留の報告には「iOS 17.5 で落ちるテストは 1 件」と書いたが、実際は 2 件だった。2 件目 (指定を外すと標準の色に戻る) は、no-item-placeholder-overlaps-tall-header を取り込んだ後から落ちていた
+- 2 件目も製品の不具合ではない。画面には正しい色の部品が出ていて、テストが、透明な親の中に残った前の部品の色を読んでいた。独立レビューも、別の方法で同じ結論を確かめた
+- 気づくのが遅れたのは、既知の失敗を 1 件として扱い、このクラスを iOS 17.5 で流す対象から外していたため。教訓に記録した (`exclude-known-failures-per-test-not-class`)
 
 ## 確かめてほしい自動の決定 (覆すコストの高い順)
 | 決定 | 項目 | 根拠 | 覆すコスト | 記録 |
@@ -57,7 +55,7 @@ platform-placement-parity-check は、委任状の推定では M だったが、
 | 画面に収まらない高さの項目へのスクロールは、両プラットフォームとも項目の先頭に合わせる | platform-placement-parity-check | 概念の文書の約束 | 中 | archive の design.md Decision 2 |
 | 0 件の表示が収まるかの判定で、ヘッダーかフッターのある側は安全領域を覆っているものとして扱い、無い側は安全領域と `contentPadding` の大きいほうを境目にする | no-item-placeholder-overlaps-tall-header | 「間に置く」と「ヘッダーなしの見え方は変えない」の両立 | 中 | archive の proposal.md |
 
-ほかに、覆すコストが低い決定が 34 件ある (`autopilot-log.md` の `[決定]` の行)。
+ほかに、覆すコストが低い決定が 36 件ある (`autopilot-log.md` の `[決定]` の行)。
 
 - 自動承認した ADR: core/ADR-0039・core/ADR-0040 (どちらも footer に「オーナー未確認」の印がある)
 - 自動照合した画面 (画像は `git show <SHA>:<パス>` で取り出せる):
@@ -67,7 +65,6 @@ platform-placement-parity-check は、委任状の推定では M だったが、
 - README の画像 6 枚 (`assets/`): 撮り直した。写ってはいけないものが無いことは担当・レビュアー・メインが確かめた。採否を見てほしい。Android の 3 枚は、最後の状態の Sample とも画素で比べ、上端のアイコンの行以外は同じだった (iOS の 3 枚は比べていない)
 
 ## 次にやること
-- 保留がある: 判断を委任状の「保留の判断」に書き、ksn-autopilot の継続の実行で続けるか、項目のブランチの exploration.md から ksn-explore で議論する
 - 統合ブランチをレビューし、`develop` へマージする
 - 項目を個別に取り消すなら: 統合ブランチで、実装のマージ (`git revert -m 1 <マージの SHA>`) と、その項目の蒸留のコミットの両方を revert する。iOS の 4 項目は同じファイルに順に積んであるため、後の項目から順に戻す
 - 利用者向け Skill の追従 (`docs-refresh`)。取り込むと、次の記述が実際の動きと合わなくなる:
@@ -79,7 +76,7 @@ platform-placement-parity-check は、委任状の推定では M だったが、
   - iOS のヘッダーのある一覧をフリックする
   - 0 件の表示が出ている一覧をスクロールする (iOS は、この間だけスクロールのたびに表示の高さを測り直す)
   - 120Hz の iPhone で、余白のある一覧にアニメーションつきの `scrollTo` を出す。`CADisableMinimumFrameDurationOnPhone` を宣言していないアプリでは 60Hz になる
-- 昇格待ちの教訓: `measure-the-reported-appearance-not-a-proxy` (3 回) → ksn-lesson の昇格モード
+- 昇格待ちの教訓: `measure-the-reported-appearance-not-a-proxy` (4 回) → ksn-lesson の昇格モード
 - 関連リポジトリへの起票の候補: KsAppKMP と色しらべの iOS にあるヘッダー / フッターの高さの回避策と、0 件の表示の自作は、この変更を含む版で外せる見込み (外せることは確かめていない)
 - 見つけた問題 (起票していない) → 起票するなら ksn-explore の簡易起票で:
   - iOS: グループの見出しも、表示中に中身の高さが変わると枠が前の高さのまま残る (iOS 27.0・17.5 で再現)
@@ -91,4 +88,4 @@ platform-placement-parity-check は、委任状の推定では M だったが、
 - テストの合計時間が上限の 10 分に近づいている。iOS 本体のテストが 567 件から 642 件に増え、3 分 11 秒から 4 分前後になった。次に大きくテストを足す前に、減らし方か上限 (cross/ADR-0008) の見直しを考える
 - 文書の分割の提案 (急がない): `ios/architecture/collection-engine.md`・`android/architecture/compose-wrapper.md`・`kasane/handbook/cross/user-docs-writing.md` が、目安の 10,000 字を超えている
 - 今回の対象外にした起票 5 件: ios-prefetched-cell-content-refresh・ios-self-sizing-layout-loop・ios-release-build-concurrency-warnings (上限 6 件の外なので、次の起票消化の候補になる)、image-fetch-concurrency-priority・deferred-verification-backlog (起票消化に向かない)
-- 片付け: 統合ブランチを取り込み、保留が片付いたら、ksn-autopilot に「起票消化の記録をアーカイブして」と頼む
+- 片付け: 統合ブランチを取り込んだら、ksn-autopilot に「起票消化の記録をアーカイブして」と頼む

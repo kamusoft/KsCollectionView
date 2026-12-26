@@ -121,3 +121,7 @@
 - 2026-12-27 platform-placement-parity-check [点検] 8f126c8 の統合確認の時間 (9 分 49 秒) は、同じ機械で別のプロジェクトのテストが重なっていた。担当の測定は 8 分 8 秒。受け入れ検証で測り直す — 根拠: — / 覆すコスト: — / 記録: —
 - 2026-12-27 — [点検] 受け入れ検証 OK (統合ブランチの先頭 2141d0a)。テスト 4 系統の全件は失敗 0 (iOS 本体 642・iOS Sample 48・Android 本体 547・Android Sample 164)、合計 9 分 46 秒 / 上限 10 分。同じ機械で別のプロジェクトの処理が重なっていて、重なりの無い測定 (6 番の担当) は 8 分 8 秒。lint・`scripts/ci/` の検査も違反なし — 根拠: 委任状の完了条件 / 覆すコスト: — / 記録: autopilot-report.md
 - 2026-12-27 — [点検] README の Android の画像 3 枚を、統合ブランチの先頭の Sample で撮った画面と画素で比べた。違いは上端のアイコンの行だけで、撮り直しは要らない (iOS の 3 枚は比べていない) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 ios-adaptive-color-settings-before-ios-18 [決定] オーナーの判断「テストだけ直す」(案 A) で保留を解いた。無人の実行は再開せず、メインがその場で直した — 根拠: オーナーの答え / 覆すコスト: 低 / 記録: archive の exploration.md
+- 2026-12-27 ios-adaptive-color-settings-before-ios-18 [決定] 同じクラスのもう 1 件 (指定を外すと標準の色に戻る) も iOS 17.5 で落ちていたため、あわせてテストの部品を直した。no-item-placeholder-overlaps-tall-header の後から落ちるようになったもので、画面に出る色は正しい — 根拠: 起点とのコードと画素の比較、review-001 / 覆すコスト: 低 / 記録: archive の exploration.md・review-001.md
+- 2026-12-27 ios-adaptive-color-settings-before-ios-18 [点検] iOS 17.5 の本体の全件: 直す前 642 件中 2 件が失敗、直した後 642 件・失敗 0。既知の失敗を 1 件として扱い、このクラスを 17.5 で流す対象から外していたため、2 件目に気づいていなかった — 根拠: — / 覆すコスト: — / 記録: kasane/lessons/inbox/exclude-known-failures-per-test-not-class.md
+- 2026-12-27 ios-adaptive-color-settings-before-ios-18 [点検] 統合確認 OK 0fd5813 (8 分 41 秒)。iOS 本体 642・iOS Sample 48・Android 本体 547・Android Sample 164、失敗 0 — 根拠: — / 覆すコスト: — / 記録: —
