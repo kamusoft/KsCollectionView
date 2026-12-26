@@ -8,18 +8,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -194,48 +191,6 @@ internal class KsPagingDisplayTest {
         composeTestRule.awaitCondition("待機で消える") { composeTestRule.countIndeterminateProgress() == 0 }
     }
 
-    /**
-     * 表示範囲の真ん中まで届く高さのルートのヘッダーと重なっても、失敗 (0 件) の表示がヘッダーより手前に
-     * 見え、中の再試行を押せる (タッチはヘッダーに奪われない)。
-     */
-    @Test
-    fun emptyDisplayOverHeaderIsFrontmostAndRetryIsTappable() {
-        val vm = KsPagingProbeVm(emptyList(), state = KsPagingState.Failed)
-        var headerTaps = 0
-        composeTestRule.setContent {
-            TestContainer(width, height) {
-                KsCollectionView(
-                    items = vm.items,
-                    key = { it.id },
-                    header = {
-                        Box(
-                            Modifier.fillMaxWidth().height(height * 0.75f).clickable { headerTaps += 1 }
-                                .testTag("root-header"),
-                        )
-                    },
-                    paging = KsPaging(
-                        state = vm.state,
-                        onLoadMore = vm.loadMore,
-                        failedPlaceholder = { retry ->
-                            Text("再試行", Modifier.clickable(onClick = retry).testTag("retry"))
-                        },
-                    ),
-                ) { template { item -> PagingRow(item) } }
-            }
-        }
-        composeTestRule.waitForIdle()
-        val retry = composeTestRule.onNodeWithTag("retry").getUnclippedBoundsInRoot()
-        assertTrue("再試行はヘッダーと重なる位置にある", retry.bottom < composeTestRule.bottomOfTag("root-header"))
-
-        composeTestRule.onNodeWithTag("retry").performClick()
-        composeTestRule.awaitCondition("再試行の次ページ要求", observed = { vm.loadMoreCount }) { vm.loadMoreCount == 1 }
-        assertEquals("ヘッダーはタッチを受けない", 0, headerTaps)
-
-        // 0 件の表示の外 (ヘッダーの上端近く) へのタッチはヘッダーへ通る。
-        composeTestRule.onNodeWithTag("root-header").performClickAt(topFraction = 0.05f)
-        assertEquals("表示の外のタッチはヘッダーへ通る", 1, headerTaps)
-    }
-
     /** 0 件の表示は、上下の安全領域 (ステータスバー・ナビゲーションバー) を除いた範囲の真ん中に出る。 */
     @Test
     fun emptyDisplayIsCenteredWithinVerticalSafeArea() {
@@ -369,12 +324,6 @@ internal class KsPagingDisplayTest {
 
     private fun assertNoText(texts: List<String>) {
         assertTrue("読み込み中の表示に文言がある (実測 $texts)", texts.isEmpty())
-    }
-
-    /** 節点の上から [topFraction] の高さ・横の真ん中を押す。 */
-    private fun androidx.compose.ui.test.SemanticsNodeInteraction.performClickAt(topFraction: Float) {
-        performTouchInput { click(Offset(centerX, height * topFraction)) }
-        composeTestRule.waitForIdle()
     }
 
     /** コンポーズの根のビューへ、上端にステータスバー・下端にナビゲーションバーの insets を配る。 */

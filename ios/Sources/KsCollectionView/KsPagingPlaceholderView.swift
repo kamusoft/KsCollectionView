@@ -1,19 +1,22 @@
 import UIKit
 
-// 項目が 0 件のときのページングの表示 (最初の読み込み中・失敗・空) を載せる入れ物。一覧の表示範囲に
-// 固定して重ね、中身を上下の安全領域を除いた範囲の真ん中に置く (core/ADR-0025)。
+// 項目が 0 件のときのページングの表示 (最初の読み込み中・失敗・空) を載せる入れ物。ルートのヘッダーとフッターの
+// 間に、中身の一部として置く (core/ADR-0039)。置く位置と高さは、一覧の側が内容の座標で決める。
 //
-// ルートのヘッダー / フッターより手前に描き、重なったときも中の操作 (再試行) を押せるようにする。
-// 中身の外のタッチは受けず、下の一覧 (ヘッダー / フッターへの操作・引っ張り) へ通す。
+// ルートのヘッダー / フッターを宣言しない一覧では、上下の内側余白の分だけの空の枠と重なることがある。枠に
+// 隠れて中の操作 (再試行) を押せなくならないよう、枠より手前に置く。
+//
+// 入れ物は一覧の幅いっぱいに広がり、中身は自然な大きさのまま横の中央に置く。中身の外のタッチは受けず、下の一覧へ通す。
 internal final class KsPagingPlaceholderView: UIView {
-    // 補助ビュー (グループの見出しは zIndex 2) とセルより手前に描くための奥行き。
-    static let zPosition: CGFloat = 1_000
+    // 補助ビュー (グループの見出しは zIndex 2) とセルより手前、スクロールインジケータ (1,000) より奥に描く奥行き。
+    static let zPosition: CGFloat = 500
+
+    // 中身の大きさが変わったかもしれないときに呼ぶ。置き場を求め直させる。
+    var onContentLayout: (() -> Void)?
 
     private var hostedView: UIView?
-    // 真ん中を求める範囲の上下の縮め幅 (上下の安全領域)。
-    private var topConstraint: NSLayoutConstraint?
-    private var bottomConstraint: NSLayoutConstraint?
-    private let area = UILayoutGuide()
+    // 中身の高さを最後に測った幅。
+    private var measuredWidth: CGFloat = 0
 
     var hostedContentView: UIView? {
         hostedView
@@ -23,17 +26,6 @@ internal final class KsPagingPlaceholderView: UIView {
         super.init(frame: frame)
         backgroundColor = .clear
         layer.zPosition = Self.zPosition
-        addLayoutGuide(area)
-        let top = area.topAnchor.constraint(equalTo: topAnchor)
-        let bottom = area.bottomAnchor.constraint(equalTo: bottomAnchor)
-        NSLayoutConstraint.activate([
-            top,
-            bottom,
-            area.leadingAnchor.constraint(equalTo: leadingAnchor),
-            area.trailingAnchor.constraint(equalTo: trailingAnchor),
-        ])
-        topConstraint = top
-        bottomConstraint = bottom
     }
 
     @available(*, unavailable)
@@ -47,8 +39,8 @@ internal final class KsPagingPlaceholderView: UIView {
         return hit === self ? nil : hit
     }
 
-    // 上下の安全領域を中身へ渡さない。真ん中は入れ物の側で安全領域を除いて求めるため、中身が
-    // さらに押し下げられないようにする。左右は変えずに渡す。
+    // 上下の安全領域を中身へ渡さない。安全領域は置き場を求めるときに除くため、中身がさらに
+    // 押し下げられないようにする。左右は変えずに渡す。
     override var safeAreaInsets: UIEdgeInsets {
         var insets = super.safeAreaInsets
         insets.top = 0
@@ -56,14 +48,25 @@ internal final class KsPagingPlaceholderView: UIView {
         return insets
     }
 
-    // 真ん中を求める範囲から除く上下の幅を設定する。
-    func setExcludedVerticalInsets(top: CGFloat, bottom: CGFloat) {
-        if topConstraint?.constant != top {
-            topConstraint?.constant = top
+    // 中身の内側の状態だけで大きさが変わったときも、ホスティングビューの大きさの変化でここを通る。
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        onContentLayout?()
+    }
+
+    // 指定した幅に置いたときの、中身の自然な高さ。中身を載せていなければ 0。
+    func contentHeight(fittingWidth width: CGFloat) -> CGFloat {
+        guard let hostedView else { return 0 }
+        if measuredWidth != width {
+            measuredWidth = width
+            // 前の幅で折り返した大きさの控えを捨てさせる。捨てないと、幅が変わっても前の折り返しのまま描かれる。
+            hostedView.invalidateIntrinsicContentSize()
         }
-        if bottomConstraint?.constant != -bottom {
-            bottomConstraint?.constant = -bottom
-        }
+        return hostedView.systemLayoutSizeFitting(
+            CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
+            withHorizontalFittingPriority: .required,
+            verticalFittingPriority: .fittingSizeLevel
+        ).height
     }
 
     // 中身を差し替える。同じ構成を受け付けるホスティングビューは作り直さない。
@@ -78,12 +81,10 @@ internal final class KsPagingPlaceholderView: UIView {
         view.translatesAutoresizingMaskIntoConstraints = false
         addSubview(view)
         NSLayoutConstraint.activate([
-            view.centerXAnchor.constraint(equalTo: area.centerXAnchor),
-            view.centerYAnchor.constraint(equalTo: area.centerYAnchor),
-            view.leadingAnchor.constraint(greaterThanOrEqualTo: area.leadingAnchor),
-            view.trailingAnchor.constraint(lessThanOrEqualTo: area.trailingAnchor),
-            view.topAnchor.constraint(greaterThanOrEqualTo: area.topAnchor),
-            view.bottomAnchor.constraint(lessThanOrEqualTo: area.bottomAnchor),
+            view.centerXAnchor.constraint(equalTo: centerXAnchor),
+            view.topAnchor.constraint(equalTo: topAnchor),
+            view.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor),
+            view.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
         ])
         hostedView = view
     }

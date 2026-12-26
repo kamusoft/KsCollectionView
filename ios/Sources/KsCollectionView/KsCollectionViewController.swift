@@ -128,6 +128,8 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // 引っ張って始めた今回の取り直しの間に、差し替えと同時に先頭を表示したか。表示していなければ、取り直しを
     // 終えるときに先頭を表示する (結果が前と同じ配列で、差し替えが起きなかった場合)。
     private var pullRefreshShowedContentTop = false
+    // 今回の更新で、取り直しの結果として先頭を表示したか。
+    private var showedContentTopInUpdate = false
     // 一覧が参照しているページングの状態。一覧が状態を書き換えないことを観測するために読む。
     var pagingState: KsPagingState? { configuration.paging?.state }
     // 表示の変化に備えて控えた位置を持っているかどうか。控えが捨てられる契機を観測するために読む。
@@ -263,6 +265,9 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         // (core/ADR-0018)。
         let wasAtContentTop = isAtContentTop
         let wasAtContentBottom = isAtContentBottom
+        let previousOffset = collectionView.contentOffset.y
+        showedContentTopInUpdate = false
+        let losesAllItems = !appliedIdentifiers.isEmpty && configuration.items.isEmpty
         let rootHeaderShrank = settleVisibleRootHeader(configuration.header, wasAtContentBottom: wasAtContentBottom)
         reorderAccessibilityGeneration &+= 1
         let previousLayout = self.configuration.layout
@@ -356,6 +361,8 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         // ID が同じまま画像が差し替わった項目も、ここで新しい URL へ切り替える。
         imagePrefetcher?.retain(items: configuration.items)
 
+        // 0 件の表示の場所は、差分の適用と同じアニメーションでフッターが動くよう、適用の前に新しい構成に合わせる。
+        updatePagingPlaceholder()
         apply(
             items: configuration.items,
             animatingDifferences: true,
@@ -374,7 +381,11 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         }
         invalidatePagingFooterIfNeeded()
         remeasureVisibleRootSupplementaryViewsIfNeeded(rootHeaderShrank: rootHeaderShrank)
-        updatePagingPlaceholder()
+        layoutPagingPlaceholder()
+        // 取り直しの結果で先頭を表示した更新では、前の位置に戻さない (core/ADR-0021)。
+        if !showedContentTopInUpdate {
+            keepContentOffsetWhileEmpty(previousOffset, animated: losesAllItems)
+        }
         updatePagingIndicator()
         endPullRefreshIfFinished()
         syncPullRefreshControl()
@@ -413,8 +424,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // 固定中のグループの見出しの位置は上端の安全領域に合わせるため、安全領域が変わったら置き直す。
     override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
-        // 0 件のときのページングの表示は、上下の安全領域を除いた範囲の真ん中に置く (core/ADR-0025)。
-        updatePagingPlaceholderArea()
+        layoutPagingPlaceholder()
         updatePagingIndicatorPosition()
         guard pinsGroupHeaders else { return }
         collectionView.collectionViewLayout.invalidateLayout()
@@ -456,12 +466,17 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         // スクロール・一覧の大きさの変化 (回転を含む)・自己サイズの解き直しのどれで画面に出る項目が
         // 変わっても、そのフレームの可視セルで数え直せる (core/ADR-0020)。
         evaluatePaging()
-        updatePagingPlaceholderArea()
+        layoutPagingPlaceholder()
         updatePagingIndicatorPosition()
         let containerSize = collectionView.bounds.size
         guard containerSize != lastContainerSize else { return }
         lastContainerSize = containerSize
+        let previousOffset = collectionView.contentOffset.y
         collectionView.collectionViewLayout.invalidateLayout()
+        guard isShowingPagingPlaceholder else { return }
+        DispatchQueue.main.async { [weak self] in
+            self?.keepContentOffsetWhileEmpty(previousOffset, animated: false)
+        }
     }
 
     func disconnect() {
@@ -1279,6 +1294,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
 
     // 差分の適用の後に表示範囲をコンテンツの先頭へ合わせる。控えていた位置は戻さない。
     private func scrollToContentTopAfterReplacement() {
+        showedContentTopInUpdate = true
         if isPullRefreshing {
             pullRefreshShowedContentTop = true
         }
@@ -1665,10 +1681,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // ルートのヘッダーの枠の高さ。ヘッダーの宣言が無ければ、余白の分の空白だけが置かれていても nil を返す。
     private func rootHeaderHeight() -> CGFloat? {
         guard configuration.header != nil else { return nil }
-        return collectionView.collectionViewLayout.layoutAttributesForSupplementaryView(
-            ofKind: KsSupplementaryKind.rootHeader,
-            at: IndexPath(index: 0)
-        )?.frame.height
+        return rootSupplementaryHeight(ofKind: KsSupplementaryKind.rootHeader)
     }
 
     // 控えた位置を捨てる。世代を進めることで、遅らせてある復元もこの控えを戻さなくなる。
@@ -2166,12 +2179,13 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             guard let paging = configuration.paging, configuration.items.isEmpty else { return nil }
             guard
                 let display = KsPagingDisplay.resolve(state: paging.state, isEmpty: true),
-                display.placement == .center
+                display.placement == .itemsArea
             else {
                 return nil
             }
             return display
         }()
+        defer { layoutPagingPlaceholder() }
         guard
             let display,
             let content = pagingDisplayContent(for: display)
@@ -2190,29 +2204,110 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             displayedPagingPlaceholder = display
         }
         placeholder.configure(using: UIHostingConfiguration { content }.margins(.all, 0))
-        updatePagingPlaceholderArea()
     }
 
-    // 入れ物は一覧の表示範囲 (frameLayoutGuide) に固定し、スクロールしても動かさない。
+    // 入れ物は一覧の子として内容の座標に置き、中身と一緒にスクロールさせる。
     private func makePagingPlaceholderView() -> KsPagingPlaceholderView {
         let placeholder = KsPagingPlaceholderView()
-        placeholder.translatesAutoresizingMaskIntoConstraints = false
+        placeholder.onContentLayout = { [weak self] in
+            self?.layoutPagingPlaceholder()
+        }
         collectionView.addSubview(placeholder)
-        let frame = collectionView.frameLayoutGuide
-        NSLayoutConstraint.activate([
-            placeholder.topAnchor.constraint(equalTo: frame.topAnchor),
-            placeholder.bottomAnchor.constraint(equalTo: frame.bottomAnchor),
-            placeholder.leadingAnchor.constraint(equalTo: frame.leadingAnchor),
-            placeholder.trailingAnchor.constraint(equalTo: frame.trailingAnchor),
-        ])
         pagingPlaceholderView = placeholder
         return placeholder
     }
 
-    private func updatePagingPlaceholderArea() {
-        guard let placeholder = pagingPlaceholderView, !placeholder.isHidden else { return }
+    // 0 件の表示を今の高さと余白で置き直し、その場所の分だけフッターを下げる (core/ADR-0039)。
+    private func layoutPagingPlaceholder() {
+        guard let layout = compositionalLayout else { return }
+        let bounds = collectionView.bounds
+        guard let placeholder = pagingPlaceholderView, isShowingPagingPlaceholder, bounds.width > 0, bounds.height > 0 else {
+            setEmptyDisplayHeight(0, in: layout)
+            return
+        }
         let safeArea = collectionView.safeAreaInsets
-        placeholder.setExcludedVerticalInsets(top: safeArea.top, bottom: safeArea.bottom)
+        let padding = configuration.contentPadding
+        let displayHeight = placeholder.contentHeight(fittingWidth: bounds.width)
+        let placement = KsEmptyDisplayPlacement(
+            containerHeight: bounds.height,
+            header: .init(
+                height: rootSupplementaryHeight(ofKind: KsSupplementaryKind.rootHeader),
+                padding: padding.top,
+                isDeclared: configuration.header != nil,
+                safeArea: safeArea.top
+            ),
+            footer: .init(
+                height: rootSupplementaryHeight(ofKind: KsSupplementaryKind.rootFooter),
+                padding: padding.bottom,
+                isDeclared: configuration.footer != nil,
+                safeArea: safeArea.bottom
+            ),
+            displayHeight: displayHeight
+        )
+        let shrinks = placement.slotHeight < layout.emptyDisplayHeight
+        setEmptyDisplayHeight(placement.slotHeight, in: layout)
+        if shrinks {
+            // レイアウトの途中のことがあるため、位置は次の実行機会に合わせる。
+            DispatchQueue.main.async { [weak self] in
+                self?.returnToContentBottomIfBeyond()
+            }
+        }
+        // 真ん中が画素の境目に乗らないと文字がにじむため、画素の単位に丸める。
+        let scale = max(1, traitCollection.displayScale)
+        let top = (placement.displayTop * scale).rounded() / scale
+        let frame = CGRect(x: 0, y: top, width: bounds.width, height: displayHeight)
+        if placeholder.frame != frame {
+            placeholder.frame = frame
+        }
+    }
+
+    // 配列の差し替えと同時に変わるときは、続けて行う差分の適用に位置の変化を任せる。
+    private func setEmptyDisplayHeight(_ height: CGFloat, in layout: KsCompositionalLayout) {
+        if appliedIdentifiers.isEmpty == configuration.items.isEmpty {
+            layout.updateEmptyDisplayHeight(height)
+        } else {
+            layout.emptyDisplayHeight = height
+        }
+    }
+
+    // 0 件の表示を出しているか。
+    private var isShowingPagingPlaceholder: Bool {
+        pagingPlaceholderView.map { !$0.isHidden } ?? false
+    }
+
+    // ページングを付けた 0 件の一覧で、レイアウトの解き直しで動いた表示位置を前の位置に戻す。中身が短くなって
+    // 前の位置が末尾を越えるなら、末尾に合わせる。控える項目が無いため、位置は内容の座標で保つ。
+    private func keepContentOffsetWhileEmpty(_ previousOffset: CGFloat, animated: Bool) {
+        guard
+            configuration.paging != nil,
+            appliedIdentifiers.isEmpty,
+            !collectionView.isDragging,
+            previousOffset > -collectionView.adjustedContentInset.top
+        else {
+            return
+        }
+        // フッターは表示範囲に入ってから測られて末尾が動くため、末尾が動かなくなるまで合わせ直す。
+        let settle = { [collectionView = collectionView!] in
+            for _ in 0..<3 {
+                collectionView.layoutIfNeeded()
+                let target = self.clampedVerticalOffset(previousOffset)
+                guard abs(target - collectionView.contentOffset.y) >= 0.5 else { return }
+                collectionView.contentOffset.y = target
+            }
+        }
+        if animated {
+            UIView.animate(withDuration: 0.3, animations: settle)
+        } else {
+            settle()
+        }
+    }
+
+    // ルートのヘッダー / フッターの枠の高さ。宣言が無くても、内側余白の分の枠があればその高さを返す。
+    private func rootSupplementaryHeight(ofKind kind: String) -> CGFloat {
+        collectionView.collectionViewLayout.layoutAttributesForSupplementaryView(
+            ofKind: kind,
+            at: IndexPath(index: 0)
+        )?.frame.height ?? 0
     }
 
     // 次のページの読み込み中の表示の下端と、一覧の見えている範囲の下端 (下端の安全領域の上) の間隔。
