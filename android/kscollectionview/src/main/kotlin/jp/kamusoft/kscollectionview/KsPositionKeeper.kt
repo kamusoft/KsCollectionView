@@ -87,8 +87,10 @@ internal class KsPositionKeeper<Item> {
         if (previousItems == null) return
         val belowHeader = previousPlan?.let { distanceBelowHeader(state, it, emptyDisplayHeight) }
         if (previousItems.isEmpty() && items.isEmpty()) {
-            // 0 件の表示の出し入れ。先頭にあったフッターを保つと、表示の高さの分だけ位置がずれる。
-            if (belowHeader != null && previousPlan.hasEmptyDisplay != plan.hasEmptyDisplay) {
+            // 0 件の表示の出し入れか入れ替え。先頭にあったフッターを保つと、変わった高さの分だけ位置がずれる。
+            val displayChanged = previousPlan?.hasEmptyDisplay != plan.hasEmptyDisplay ||
+                (precedingPagingState != null && precedingPagingState != pagingState)
+            if (belowHeader != null && displayChanged) {
                 state.requestScrollToItem(plan.leadingCount, belowHeader)
             }
             return

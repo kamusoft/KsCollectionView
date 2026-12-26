@@ -237,7 +237,8 @@ internal class KsEmptyDisplayTest {
 
     /**
      * 残りの場所いっぱいに広がる表示 (`fillMaxSize`)・縦にスクロールする表示・大きさを後から決める表示も、
-     * ヘッダーとフッターの間に収まり、中身が残りより高ければ切れずに一覧ごとスクロールする。
+     * ヘッダーとフッターの間に収まる。自然な高さが分かる中身は、残りより高ければ切れずに一覧ごとスクロールする。
+     * 大きさを後から決める表示は、残りがわずかなときだけ見えている範囲の高さで測る。
      */
     @Test
     fun fillingAndScrollableDisplaysFitRemainingSpace() {
@@ -279,11 +280,16 @@ internal class KsEmptyDisplayTest {
         settleHeights()
         assertNear(325.dp, center("display"), "大きさを後から決める表示")
         composeTestRule.runOnUiThread {
-            screen.display = { BoxWithConstraints(Modifier.fillMaxSize().testTag("display")) { filling() } }
+            screen.display = { BoxWithConstraints(Modifier.fillMaxSize()) { filling() } }
         }
         composeTestRule.waitForIdle()
         assertNear(550.dp, composeTestRule.bottomOfTag("footer") - footerHeight, "大きさを後から決めて広がる表示")
         assertNear(325.dp, center("message"), "大きさを後から決めて広がる表示の中身")
+        composeTestRule.runOnUiThread { screen.header = 400.dp }
+        settleHeights()
+        swipeToEnd()
+        assertNear(600.dp - footerHeight, composeTestRule.bottomOfTag("display"), "残りがわずかなとき")
+        assertNear(-footerHeight, composeTestRule.topOfTag("display"), "残りがわずかなとき")
     }
 
     // ---- 大きさの変化 ----
@@ -462,6 +468,15 @@ internal class KsEmptyDisplayTest {
             composeTestRule.waitForIdle()
             assertNear(above - offset, composeTestRule.topOfTag("footer"), "$state")
         }
+        // 高さの違う表示へ直に入れ替わる (失敗 60 → 読み込み中 120 → 失敗 60)。
+        for ((state, display) in listOf(KsPagingState.Appending to 120.dp, KsPagingState.Failed to 60.dp)) {
+            composeTestRule.runOnUiThread {
+                screen.displayHeight = display
+                screen.vm.state = state
+            }
+            composeTestRule.waitForIdle()
+            assertNear(100.dp + display - offset, composeTestRule.topOfTag("footer"), "$state・高さ $display")
+        }
         composeTestRule.runOnUiThread {
             screen.vm.items = testItems(50)
             screen.vm.state = KsPagingState.Idle
@@ -531,7 +546,7 @@ internal class KsEmptyDisplayTest {
 
     // ---- 操作 ----
 
-    /** 以前は表示と重なっていた高さのヘッダーの中の操作と、0 件の表示の再試行がどちらも行える。 */
+    /** 見えている範囲の真ん中まで届くヘッダーの中の操作と、0 件の表示の再試行がどちらも行える。 */
     @Test
     fun headerAndRetryAreBothTappable() {
         val screen = Screen(state = KsPagingState.Failed, header = 450.dp)

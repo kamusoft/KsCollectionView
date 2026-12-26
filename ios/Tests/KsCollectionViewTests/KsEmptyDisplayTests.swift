@@ -273,10 +273,6 @@ final class KsEmptyDisplayTests: XCTestCase {
         Support.scroll(controller, to: 150)
         for state in [KsPagingState.appending, .endReached, .idle, .failed] {
             controller.update(configuration: makeConfiguration(header: 1_000, footer: true, state: state))
-            // 途中の位置を経ずに、更新の直後から新しい場所にある。
-            controller.collectionView.layoutIfNeeded()
-            let footer = Support.rootFooterView(in: controller)
-            XCTAssertNil(footer?.layer.animation(forKey: "position"), "フッターが動いて移っています (\(state))")
             await waitForFooter(top: state == .idle ? 1_000 : 1_060, in: controller, "\(state)")
             XCTAssertEqual(controller.collectionView.contentOffset.y, 150, accuracy: 0.5, "位置が動いています (\(state))")
         }
@@ -286,6 +282,29 @@ final class KsEmptyDisplayTests: XCTestCase {
         controller.update(configuration: makeConfiguration(header: 1_000, footer: true, state: .idle))
         await waitForFooter(top: 1_000, in: controller, "末尾で表示が消える")
         await Support.waitUntil("末尾に収まる", value: { controller.collectionView.contentOffset.y }) { abs($0 - 250) < 0.5 }
+    }
+
+    func test状態だけの変化ではフッターは途中の位置を経ずに移る() async throws {
+        let controller = makeController(header: 100, footer: true, state: .idle)
+        let window = Support.show(controller, size: Self.size)
+        defer { window.isHidden = true }
+        await waitForFooter(top: 100, in: controller, "はじめ")
+        for state in [KsPagingState.appending, .idle, .failed, .endReached, .idle] {
+            let before = Support.rootFooterFrame(in: controller)?.minY ?? -1
+            controller.update(configuration: makeConfiguration(header: 100, footer: true, state: state))
+            let expected: CGFloat = state == .idle ? 100 : 750
+            var positions: [CGFloat] = []
+            for _ in 0..<20 {
+                try await Task.sleep(for: .milliseconds(10))
+                let layer = try XCTUnwrap(Support.rootFooterView(in: controller)?.layer.presentation(), "\(state)")
+                positions.append(layer.frame.minY)
+            }
+            XCTAssertTrue(
+                positions.allSatisfy { abs($0 - expected) < 0.5 || abs($0 - before) < 0.5 },
+                "途中の位置を通っています (\(state)): \(positions)"
+            )
+            XCTAssertEqual(positions.last ?? -1, expected, accuracy: 0.5, "\(state)")
+        }
     }
 
     // 取り直しの結果が 0 件のままでも、項目がある一覧と同じく先頭を表示する (core/ADR-0021)。
@@ -337,6 +356,10 @@ final class KsEmptyDisplayTests: XCTestCase {
             for _ in 0..<40 {
                 try? await Task.sleep(for: .milliseconds(10))
                 if let layer = controller.collectionView.layer.presentation() { positions.append(layer.bounds.minY) }
+            }
+            XCTAssertGreaterThan(positions.count, 10, "動きを観測できていません (\(label))")
+            if offset - expected > 100 {
+                XCTAssertTrue(positions.contains { $0 > expected + 1 && $0 < offset - 1 }, "動きの途中を観測できていません (\(label)): \(positions)")
             }
             XCTAssertTrue(positions.allSatisfy { $0 >= expected - 1 && $0 <= offset + 1 }, "行き過ぎています (\(label)): \(positions)")
             XCTAssertTrue(zip(positions, positions.dropFirst()).allSatisfy { $0 >= $1 - 1 }, "戻っています (\(label)): \(positions)")
