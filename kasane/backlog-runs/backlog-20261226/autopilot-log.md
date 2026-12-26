@@ -22,3 +22,4 @@
 - 2026-12-26 android-sample-status-bar-contrast [見送り] ADR の候補: `enableEdgeToEdge()` を引数なしで呼ぶ決定は、Sample の 1 か所の戻しやすい直しで、選別基準に当たらない — 根拠: 蒸留担当の判断 / 覆すコスト: 低 / 記録: archive の exploration.md
 - 2026-12-26 android-sample-status-bar-contrast [見送り] `kasane/handbook/cross/user-docs-writing.md` の分割 (提案)。散文が約 12,500 字で、分割を検討する目安の 10,000 字を超えている (lint の注意で、違反ではない)。分けるなら「スクリーンショット」の節を独立させる — 根拠: 蒸留担当の提案 / 覆すコスト: 低 / 記録: —
 - 2026-12-26 android-sample-status-bar-contrast [点検] 蒸留 OK d1ff3b8。証跡の画像 11 件は config の `archive-media: delete` で作業ツリーから消えた (コミット 01a88b9 から取り出せる)。利用者向け Skill の追従は要らない — 根拠: — / 覆すコスト: — / 記録: archive
+- 2026-12-26 ios-root-header-height-not-remeasured [点検] 見張り: 2 番の担当 所要 120 分 — 続行: 独立レビューが 3 回とも「要修正」で、毎回、前と違う組み合わせの不具合が見つかっている (くり返しの更新 / 項目の変化と同時の高さの変化 / 縮むのと同時に末尾へ増える)。今は 3 回目の指摘を直していて、同じ確認のくり返しではない — 根拠: 見張り / 覆すコスト: — / 記録: —
