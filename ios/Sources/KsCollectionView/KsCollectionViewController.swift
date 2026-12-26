@@ -261,7 +261,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         // 末尾を表示しているかは、ヘッダーの高さを確定させる前の内容で判定する。縮んだ後の短い内容で判定すると、
         // 末尾を見ていなくても、末尾への挿入で新しい末尾へ送ってしまう (core/ADR-0018)。
         let wasAtContentBottom = isAtContentBottom
-        let rootHeaderShrank = settleVisibleRootHeader(configuration.header)
+        let rootHeaderShrank = settleVisibleRootHeader(configuration.header, wasAtContentBottom: wasAtContentBottom)
         reorderAccessibilityGeneration &+= 1
         let previousLayout = self.configuration.layout
         let previousPadding = self.configuration.contentPadding
@@ -894,9 +894,14 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         guard !isReorderDragging else { return }
         let headerChange = resizeVisibleRootSupplementaryViews(ofKind: KsSupplementaryKind.rootHeader)
         let footerChange = resizeVisibleRootSupplementaryViews(ofKind: KsSupplementaryKind.rootFooter)
-        // 縮んで内容が短くなり、表示範囲が内容の末尾を越えたら、新しい末尾に合わせる。指で動かしている間は、
-        // 離したときに標準の動きで戻る。
-        guard rootHeaderShrank || headerChange < 0 || footerChange < 0, !collectionView.isDragging else { return }
+        guard rootHeaderShrank || headerChange < 0 || footerChange < 0 else { return }
+        returnToContentBottomIfBeyond()
+    }
+
+    // 内容が短くなって表示範囲が内容の末尾を越えていたら、末尾に合わせる。指で動かしている間は、離したときに
+    // 標準の動きで戻る。
+    private func returnToContentBottomIfBeyond() {
+        guard !collectionView.isDragging else { return }
         collectionView.layoutIfNeeded()
         let offset = collectionView.contentOffset
         let clamped = min(offset.y, clampedVerticalOffset(offset.y))
@@ -908,7 +913,10 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     //
     // 項目・配置・余白の変化より先に行うのは、それらの適用の中で枠が変わると、見えている行の位置が保たれて、伸びた
     // 分のヘッダーが上へ押し出されるため。ここではほかの構成を前のまま残す。
-    private func settleVisibleRootHeader(_ header: (() -> AnyView)?) -> Bool {
+    //
+    // 末尾を表示していて (`wasAtContentBottom`) 縮んだときは、表示位置を新しい末尾に合わせておく。越えたまま差分の
+    // 適用に進むと、iOS 17 では越えた分だけ、末尾への挿入の後の末尾の手前で止まる。
+    private func settleVisibleRootHeader(_ header: (() -> AnyView)?, wasAtContentBottom: Bool) -> Bool {
         guard header != nil, configuration.header != nil else { return false }
         configuration.header = header
         updateVisibleRootHeader()
@@ -918,6 +926,9 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         isSettlingRootHeader = true
         defer { isSettlingRootHeader = false }
         collectionView.layoutIfNeeded()
+        if change < 0, wasAtContentBottom {
+            returnToContentBottomIfBeyond()
+        }
         return change < 0
     }
 

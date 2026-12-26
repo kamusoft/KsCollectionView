@@ -199,6 +199,8 @@ final class KsRootSupplementaryHeightTests: XCTestCase {
             (140, 40, 0, false), (140, 40, 20, false),
             // 全体が見えていれば末尾にもいるため、伸びて収まらなくなっても末尾に留める (core/ADR-0018)。
             (40, 140, 0, true),
+            // 末尾にいれば、縮んでも新しい末尾に留める。
+            (140, 40, 44, true),
         ]
         for (from, to, offset, keepsBottom) in cases {
             let label = "\(from) → \(to) / 表示位置 \(offset)"
