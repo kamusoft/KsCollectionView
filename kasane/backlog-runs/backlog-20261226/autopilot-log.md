@@ -58,3 +58,4 @@
 - 2026-12-26 ios-invalid-input-handling-gaps [発見] Android で `KsColumns.Adaptive(Dp.Unspecified)` (NaN の最小の幅) を渡すと、リリースと同じ扱いにしても `IllegalArgumentException` で落ちる。`KsLayout.kt` の検査が NaN を通すため (一時的な Robolectric のテストで 1 回再現) — 根拠: — / 覆すコスト: — / 記録: この行
 - 2026-12-26 ios-invalid-input-handling-gaps [見送り] 利用者向け Skill の追従が要る点: `skills/{en,ja}/kscollectionview-ios/references/basics.md` の不正入力の表 (二重登録・負の間隔・列数の行、`minItemWidth` の段落、「この動きと違う 2 つの行」の文)。取り込むと記述が実際の動きと合わなくなる — 根拠: CLAUDE.md (追従はオーナーが頼んだときだけ) / 覆すコスト: 低 / 記録: —
 - 2026-12-26 ios-invalid-input-handling-gaps [点検] 所要 17 分 (最長のワーカー: iOS 不正入力の独立レビュー 2 分)。review-001.md・review-002.md とも APPROVED (先頭 f6cea36)、verify は対象外 (S 級) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-26 ios-invalid-input-handling-gaps [点検] 統合確認 OK 0c1b402 (4 系統の合計 7 分 0 秒 / 上限 10 分。件数は順に 589/48/518/164、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
