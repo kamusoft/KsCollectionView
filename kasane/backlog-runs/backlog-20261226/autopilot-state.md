@@ -6,7 +6,7 @@
 |---|---|---|---|---|
 | ios-root-header-height-not-remeasured | 完了 | `autopilot/backlog-20261226--ios-root-header-height-not-remeasured` | `82a63b3` | 表示中にルートのヘッダー / フッターの中身の高さが変わっても、枠が前の高さのまま残って中身が切れていた。中身を外さずに測り直して枠を合わせ、ヘッダーが見えていれば行を下へ押し、画面の外なら見えている行を保つ |
 | ios-adaptive-color-settings-before-ios-18 | 保留 | `autopilot/backlog-20261226--ios-adaptive-color-settings-before-ios-18` | — | 利用者の使い方 (SwiftUI の画面に置いた一覧) では iOS 17.5 でも再現しない。落ちるテスト 1 件はテストの置き方が原因。推奨は、テストの置き方だけを直す案 A |
-| ios-invalid-input-handling-gaps | 蒸留中 | `autopilot/backlog-20261226--ios-invalid-input-handling-gaps` | `0c1b402` | リリースビルドで、誤ったレイアウトの値 (最小の幅 0・有限でない間隔など) が落ちるか、警告なしに続いていた。同じテンプレートのキーの二重登録とあわせて 1 つの窓口で検査し、デバッグビルドでは停止、リリースビルドでは警告を出して表示を続ける |
+| ios-invalid-input-handling-gaps | 完了 | `autopilot/backlog-20261226--ios-invalid-input-handling-gaps` | `0c1b402` | リリースビルドで、誤ったレイアウトの値 (最小の幅 0・有限でない間隔など) が落ちるか、警告なしに続いていた。同じテンプレートのキーの二重登録とあわせて 1 つの窓口で検査し、デバッグビルドでは停止、リリースビルドでは警告を出して表示を続ける |
 | android-sample-status-bar-contrast | 完了 | `autopilot/backlog-20261226--android-sample-status-bar-contrast` | `8665b75` | Sample が上端のアイコンの明暗を指定しておらず、Android 15 以降で明るい下地に白い時刻と電池が載っていた。起動時に `enableEdgeToEdge()` を呼び、明暗を Sample の外観に合わせた。README の 6 枚も撮り直した |
 | no-item-placeholder-overlaps-tall-header | 担当中 | `autopilot/backlog-20261226--no-item-placeholder-overlaps-tall-header` | — | |
 | platform-placement-parity-check | 未着手 | — | — | |

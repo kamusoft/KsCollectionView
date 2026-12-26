@@ -60,3 +60,7 @@
 - 2026-12-26 ios-invalid-input-handling-gaps [点検] 所要 17 分 (最長のワーカー: iOS 不正入力の独立レビュー 2 分)。review-001.md・review-002.md とも APPROVED (先頭 f6cea36)、verify は対象外 (S 級) — 根拠: — / 覆すコスト: — / 記録: —
 - 2026-12-26 ios-invalid-input-handling-gaps [点検] 統合確認 OK 0c1b402 (4 系統の合計 7 分 0 秒 / 上限 10 分。件数は順に 589/48/518/164、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
 - 2026-12-26 no-item-placeholder-overlaps-tall-header [起動] 項目の担当 (レーン 1) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-26 ios-invalid-input-handling-gaps [起動] 蒸留担当 — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-26 ios-invalid-input-handling-gaps [点検] 蒸留 OK a807928 (concepts 2 枚を更新、ADR なし) — 根拠: — / 覆すコスト: — / 記録: archive
+- 2026-12-26 ios-invalid-input-handling-gaps [見送り] ADR の候補: 置き換える値・無限大の最小の幅・1 ポイントの下限・警告の窓口の決定は、core/ADR-0011 の範囲の細部で、選別基準に当たらない — 根拠: 蒸留担当の判断 / 覆すコスト: 低 / 記録: archive の exploration.md
+- 2026-12-26 ios-invalid-input-handling-gaps [見送り] Android の `Dp.Unspecified` の件を直すときは、concepts の `core/styling/collection-layout.md` の「不正な layout 値の扱い」の表と、その下の Android の段落も直す — 根拠: 蒸留担当の申し送り / 覆すコスト: 低 / 記録: この行
