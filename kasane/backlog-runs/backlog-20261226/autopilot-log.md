@@ -13,3 +13,7 @@
 - 2026-12-26 ios-adaptive-color-settings-before-ios-18 [観測] 起票の実測 (単体の実行ファイル) と本体のテストは、どちらも利用者の使い方と条件が違い、起きていない不具合を不具合と見立てた。iOS の外観の不具合は、直す前に SwiftUI の画面に置いた一覧で再現を確かめる必要がある — 根拠: — / 覆すコスト: — / 記録: 同上
 - 2026-12-26 ios-adaptive-color-settings-before-ios-18 [点検] 所要 11 分 (ワーカーの起動なし) — 根拠: — / 覆すコスト: — / 記録: —
 - 2026-12-26 android-sample-status-bar-contrast [起動] 項目の担当 (レーン 2) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-26 android-sample-status-bar-contrast [決定] `enableEdgeToEdge()` を引数なしで呼ぶ。Android 10 では、上端の灰・黒の帯が下地の色になり、下端のナビゲーションバーも黒の帯から OS が外観に合わせて敷く幕に変わる (下端の変化はモックに描かれていない) — 根拠: 優先順の 1・「対象」の表の前倒しの判断 / 覆すコスト: 低 (Sample の 1 行) / 記録: exploration.md・evidence/android10-screens-before.png・同 -after.png
+- 2026-12-26 android-sample-status-bar-contrast [決定] 承認済みモックと実物のライト・ダークを照合し、配置と色が一致したとして自動照合を記録した (オーナー未確認)。残る差は、ライトのアイコンがモックのほぼ黒に対して濃い灰 (#616163) になること。Android 16 が描く色で、アプリからは指定できない — 根拠: 委任状の「自動承認」・承認済みモック / 覆すコスト: 低 (1 change の中で閉じる) / 記録: evidence/verification-and-screenshots.md・evidence/sample-list-light-after.png・同 -dark-after.png
+- 2026-12-26 android-sample-status-bar-contrast [決定] README の 6 枚を差し替えた。担当・レビュアー・メインがそれぞれ 1 枚ずつ開き、個人を特定する情報と外から取得した画像が写っていないことを確かめた。採否はオーナーが見る — 根拠: 優先順の 1 / 覆すコスト: 低 (画像の差し替え) / 記録: assets/ の 6 枚・evidence/verification-and-screenshots.md
+- 2026-12-26 android-sample-status-bar-contrast [点検] 所要 24 分 (最長のワーカー: status bar 修正の独立レビュー 3 分)。review-001.md は APPROVED (統合確認の成功が条件)、verify は対象外 (S 級) — 根拠: — / 覆すコスト: — / 記録: —
