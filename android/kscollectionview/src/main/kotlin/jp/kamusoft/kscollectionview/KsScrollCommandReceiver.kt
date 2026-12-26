@@ -92,6 +92,7 @@ internal class KsItemPlacement(
  * @param trailingInsetPx 対象の下側の間隔
  * @param pinnedHeaderKey 対象のグループの見出しが上端に固定される場合の見出しのキー。先頭へ送る
  *   命令は対象をこの見出しのすぐ下に置く
+ * @param isContentEnd 末尾への命令の対象か。表示範囲に収まらない高さでも、先頭ではなく下端を合わせる
  */
 internal class KsScrollTarget(
     val index: Int,
@@ -101,6 +102,7 @@ internal class KsScrollTarget(
     val leadingInsetPx: Int = 0,
     val trailingInsetPx: Int = 0,
     val pinnedHeaderKey: Any? = null,
+    val isContentEnd: Boolean = false,
 )
 
 /**
@@ -135,6 +137,7 @@ internal fun resolveScrollTarget(
             position = KsScrollPosition.End,
             animated = command.animated,
             contentType = contentTypeAt(totalLazyItemCount - 1),
+            isContentEnd = true,
         )
 
         is KsScrollCommand.ToItem -> {
@@ -173,8 +176,8 @@ internal fun resolveScrollTarget(
  * 詰め、逆向きのわずかなずれや [tolerancePx] 以下のずれは残す。逆向きに詰めると、それが
  * 利用者には「行き過ぎて戻る」動きとして見えるため。
  *
- * 中央・末尾に置けない対象 (先頭・末尾付近の項目、表示範囲より大きい項目) は、スクロール可能
- * 範囲の端で止まるか、対象の先頭が表示範囲の先頭に合う位置で止まる。
+ * 中央・末尾に置けない項目は、先頭・末尾付近ならスクロール可能範囲の端で止まり、contentPadding の
+ * 内側に収まらない高さなら先頭合わせと同じ位置で止まる。末尾への命令は対象の高さによらず下端を合わせる。
  *
  * @param tolerancePx 位置合わせが済んだとみなす残差の大きさ
  * @param safeTopPx 表示範囲の上端から、固定中の見出しを止める安全領域の境目までの長さ
@@ -210,29 +213,38 @@ internal suspend fun LazyGridState.performScroll(target: KsScrollTarget, toleran
  *
  * index 指定のスクロールは、オフセット 0 で対象の lazy 項目の先頭を contentPadding の内側の先頭に
  * 合わせ、正のオフセットほど対象を上へ送る。配置は対象の上下の間隔を除いた content の範囲で合わせる
- * ため、上側の間隔の分だけ上へ送る。対象の content が表示範囲より大きい場合は content の先頭を
- * 表示範囲の先頭に合わせる。先頭合わせで対象のグループの見出しが上端に固定される場合は、content を
+ * ため、上側の間隔の分だけ上へ送る。先頭合わせで対象のグループの見出しが上端に固定される場合は、content を
  * 見出しの下端に置く (見出しの高さは表示中の見出しから見積もる)。安全領域に重なって置かれたときは、
  * 見出しは安全領域の境目で止まるため、その分だけ下に置く。
  */
 private fun LazyGridState.initialScrollOffset(target: KsScrollTarget, safeTopPx: Int): Int {
     val info = layoutInfo
-    if (target.position == KsScrollPosition.Start) {
-        val covered = target.pinnedHeaderKey?.let { estimateHeaderHeight(it) + safeTopPx } ?: 0
-        return target.leadingInsetPx - (covered - info.beforeContentPadding).coerceAtLeast(0)
-    }
     val innerSize = (info.viewportEndOffset - info.afterContentPadding) -
         (info.viewportStartOffset + info.beforeContentPadding)
-    if (innerSize <= 0) return target.leadingInsetPx
-    val itemSize = estimateItemHeight(target) ?: return target.leadingInsetPx
-    val contentSize = (itemSize - target.leadingInsetPx - target.trailingInsetPx).coerceAtLeast(0)
-    val leading = when (target.position) {
-        KsScrollPosition.Start -> 0
-        KsScrollPosition.Center -> (innerSize - contentSize) / 2
-        KsScrollPosition.End -> innerSize - contentSize
+    val contentSize = estimateItemHeight(target)
+        ?.let { (it - target.leadingInsetPx - target.trailingInsetPx).coerceAtLeast(0) }
+    // 対象の高さの手掛かりが無ければ先頭に合わせ、到着後に詰める。
+    val position = if (contentSize == null) KsScrollPosition.Start else target.positionFor(contentSize, innerSize)
+    val leading = when (position) {
+        KsScrollPosition.Start -> {
+            val covered = target.pinnedHeaderKey?.let { estimateHeaderHeight(it) + safeTopPx } ?: 0
+            (covered - info.beforeContentPadding).coerceAtLeast(0)
+        }
+
+        KsScrollPosition.Center -> (innerSize - (contentSize ?: 0)) / 2
+        KsScrollPosition.End -> innerSize - (contentSize ?: 0)
     }
-    return target.leadingInsetPx - leading.coerceAtLeast(0)
+    return target.leadingInsetPx - leading
 }
+
+/**
+ * content の高さが分かった (または見積もった) ときに、実際に合わせる位置。
+ *
+ * contentPadding の内側に収まらない高さの項目は、中央・末尾の指定でも先頭に合わせる。末尾への命令は、
+ * 高さによらず下端を合わせる。
+ */
+private fun KsScrollTarget.positionFor(contentSize: Int, innerSize: Int): KsScrollPosition =
+    if (contentSize > innerSize && !isContentEnd) KsScrollPosition.Start else position
 
 /**
  * 固定される見出しの高さを見積もる。その見出しが表示中なら実測値を、無ければ表示中の別の見出しの
@@ -293,7 +305,7 @@ private fun LazyGridState.alignmentDelta(target: KsScrollTarget, safeTopPx: Int)
     val innerSize = innerEnd - innerStart
     val contentStart = item.offset.y + target.leadingInsetPx
     val contentSize = (item.size.height - target.leadingInsetPx - target.trailingInsetPx).coerceAtLeast(0)
-    return when (target.position) {
+    return when (target.positionFor(contentSize, innerSize)) {
         KsScrollPosition.Start -> {
             val header = target.pinnedHeaderKey?.let { key ->
                 info.visibleItemsInfo.firstOrNull { it.key == key && it.offset.y < contentStart }

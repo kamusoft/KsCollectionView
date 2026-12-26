@@ -5,8 +5,13 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +43,7 @@ import coil3.request.Options
 import kotlinx.coroutines.awaitCancellation
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Rule
@@ -203,6 +209,31 @@ internal class KsImageShownFrameTest {
         assertEquals("組み立て直しの後に引き当てた項目を描いていません", ImageColor.toArgb(), drawCenterPixel())
         assertEquals("読み込み中のスロットを描きました", 0, slotDraws.get())
         assertEquals("引き当てられる項目があるのに要求を出しました", 0, loaderStarts.get())
+    }
+
+    /** 高さの上限が無く、最小の高さだけがある枠を埋めない同梱の画像は、枠の上端に描く。 */
+    @Test
+    fun bundledImageShorterThanTheFrameIsDrawnAtTheTop() {
+        composeTestRule.setContent {
+            Column(Modifier.background(PageColor).verticalScroll(rememberScrollState())) {
+                KsImage(
+                    KsImageSource.Resource(android.R.drawable.ic_delete),
+                    modifier = Modifier.width(100.dp).heightIn(min = 400.dp).testTag("page"),
+                    contentMode = KsImageContentMode.Fit,
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        val view = rootViewOf()
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        composeTestRule.runOnUiThread { view.draw(Canvas(bitmap)) }
+
+        val paintedRows = (0 until 400).filter { y ->
+            (0 until 100).any { x -> bitmap.getPixel(x, y) != PageColor.toArgb() }
+        }
+        assertTrue("画像が描かれていません", paintedRows.isNotEmpty())
+        // 中央に置くと 200 の前後に描かれる。
+        assertTrue("画像が枠の上端にありません (${paintedRows.first()}〜${paintedRows.last()})", paintedRows.last() < 150)
     }
 
     /** 識別子の先読みの要求を索引に覚えさせ、項目はまだメモリに無く取得中の状態にする。 */

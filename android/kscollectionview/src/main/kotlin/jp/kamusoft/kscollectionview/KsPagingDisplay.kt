@@ -91,14 +91,14 @@ internal fun KsPagingAppendingIndicatorDefault(color: Color?) {
 
 /**
  * ページングを付けた一覧のフッターの枠の中身。ページングの表示を上、利用者のフッターを下に縦に並べる。
- * ページングの表示は全幅で横方向の中央に揃える。どちらも無いときは高さを持たない。
+ * どちらも横方向の中央に揃える。どちらも無いときは高さを持たない。
  */
 @Composable
 internal fun KsPagingFooterStack(
     paging: (@Composable () -> Unit)?,
     footer: (@Composable () -> Unit)?,
 ) {
-    Column(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         if (paging != null) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) { paging() }
         }

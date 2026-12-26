@@ -1082,7 +1082,7 @@ private fun pagingInput(
 /**
  * 全幅の項目 (ルートのヘッダー / フッター・グループの見出し) の入れ物。
  *
- * 項目と同じく、中身の高さの変化をアニメーションする。
+ * 項目と同じく、中身の高さの変化をアニメーションし、幅に余りがあれば中身を水平中央に置く (ios/ADR-0007)。
  *
  * @param tracker 同じコレクションの高さの補間の状態
  * @param animatesPlacement 配列の差し替えによる配置の変化をアニメーションさせるかどうか
@@ -1103,7 +1103,7 @@ private fun LazyGridItemScope.KsFullSpanBox(
             .then(if (animatesPlacement) ksAnimateItem(tracker, placesImmediately) else Modifier)
             .then(appearance)
             .fillMaxWidth()
-            .ksAnimatedHeight(tracker = tracker),
+            .ksAnimatedHeight(Alignment.CenterHorizontally, tracker),
         // 高さの制約を content までそのまま渡す (ksAnimatedHeight の前提)。
         propagateMinConstraints = true,
     ) {
