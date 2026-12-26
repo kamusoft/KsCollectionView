@@ -12,6 +12,12 @@ Android の Sample で、ライトの表示のときに、画面の上端の時�
 
 ## 決定事項
 
+起票消化 backlog-20261226 の委任の準備でオーナーが決めた (2026-12-26)。
+
+- Sample の起動時に画面を端まで広げる指定 (`enableEdgeToEdge`) を明示し、上端のアイコンの明暗を Sample の外観 (ライト / ダーク / システム) に合わせる。上端の色は指定しない (`2026-09-26-sample-dark-mode-toggle` の「OS の部品を塗り替えない」方針に沿う)
+- 直した後に README の 6 枚 (Android 3 枚・iOS 3 枚) を撮り直す。端末は前回と同じ組 (iPhone 17・iOS 27.0 と、Pixel 8 定義・Android 16)。iOS はメニューからたどって開く
+- 見た目の正は、承認済みのモック `kasane/backlog-runs/backlog-20261226/artifacts/android-sample-status-bar-contrast/`
+
 ## ADR 候補
 
 ## 未決の論点

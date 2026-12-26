@@ -16,6 +16,18 @@ KsAppKMP 側の扱い: 項目が無いときの 3 つの表示を使わず、行
 
 ## 決定事項
 
+起票消化 backlog-20261226 の委任の準備でオーナーが決めた (2026-12-26)。
+
+- 項目が 0 件のときの 3 つの表示を、項目が並ぶはずの場所 (ルートのヘッダーとフッターの間) に、中身の一部として置く。残りの高さがあればその真ん中、足りなければヘッダーのすぐ下に置き、中身と一緒にスクロールさせる。両プラットフォームで同じ配置にする
+- 公開 API は足さない。置き場を選ぶ設定も持たない
+- ヘッダーもフッターも無い一覧の見え方 (上下の安全領域を除いた範囲の真ん中) は変えない
+- 0 件の表示が出ている間、フッターは見えている範囲の下端まで下がる。出す表示が無い状態 (差し替えていない失敗・空・待機) では、今と同じくヘッダーのすぐ下にフッターを置く
+- core/ADR-0024・0025 の一部改訂を認める。改訂の案は core/ADR-0039 (proposed)
+- `ios-root-header-height-not-remeasured` の後に着手する (iOS で残りの高さを求めるのに、ヘッダーの高さが測り直されることが前提になるため)
+- 見た目の正は、承認済みのモック `kasane/backlog-runs/backlog-20261226/artifacts/no-item-placeholder-overlaps-tall-header/`
+
+文書に避け方を書くだけの案と、置き場を選ぶ設定を足す案を採らなかった理由は、core/ADR-0039 の Alternatives Considered に書いた。実例の追加 (2026-12-26、ソースの読み取り): 色しらべのライブラリ画面 (`../ColorAnalyzer/kmp/iosApp/iosApp/Library/LibraryRootView.swift`・`../ColorAnalyzer/kmp/androidApp/src/main/kotlin/jp/kamusoft/coloranalyzer/ui/library/LibraryRootScreen.kt`) は、空の説明をフッターに自作している。ページングを使う手元のアプリの 16 ファイルに、ライブラリの失敗 (0 件)・空の表示を使うものは無かった
+
 ## ADR 候補 (作成済み: ADR-NNNN / 未起票: ...)
 
 ## 未決の論点
