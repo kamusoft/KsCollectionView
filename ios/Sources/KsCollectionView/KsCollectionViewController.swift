@@ -1249,9 +1249,10 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
                 ? .top
                 : edge ?? edgeAwaitingApply
         } else if edge != nil {
-            edgeAwaitingApply = nil
+            // 差分の適用と同時に端へ合わせる。適用の完了時に、前に控えた位置へ戻さない。
+            discardPositionAdjustments()
         }
-        let commandScrollAnchor = isCommandScrolling ? visibleItemPosition(survivingIn: Set(identifiers)) : nil
+        let visiblePositions = isCommandScrolling ? visibleItemPositions() : [:]
         dataSource.apply(snapshot, animatingDifferences: animates) { [weak self] in
             guard let self else { return }
             applyingSnapshotCount = max(0, applyingSnapshotCount - 1)
@@ -1282,34 +1283,40 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             evaluatePaging()
         }
         // 適用の完了は後のフレームに届くことがあるため、待たずに合わせる。
-        keepVisibleItemPositionDuringCommandScroll(commandScrollAnchor)
+        keepVisibleItemsInPlaceDuringCommandScroll(previousPositions: visiblePositions)
     }
 
-    // 差し替えの後も残る、見えている先頭の項目と、その上端の画面の上での位置。
-    private func visibleItemPosition(survivingIn identifiers: Set<KsItemIdentifier>) -> (KsItemIdentifier, CGFloat)? {
-        for indexPath in collectionView.indexPathsForVisibleItems.sorted() {
-            if let identifier = dataSource.itemIdentifier(for: indexPath),
-               identifiers.contains(identifier),
-               let frame = collectionView.collectionViewLayout.layoutAttributesForItem(at: indexPath)?.frame,
-               frame.maxY > visibleRect.minY {
-                return (identifier, frame.minY - collectionView.contentOffset.y)
-            }
+    // 見えている項目の、上端の画面の上での位置。
+    private func visibleItemPositions() -> [KsItemIdentifier: CGFloat] {
+        var positions: [KsItemIdentifier: CGFloat] = [:]
+        for indexPath in collectionView.indexPathsForVisibleItems {
+            guard let identifier = dataSource.itemIdentifier(for: indexPath) else { continue }
+            positions[identifier] = itemPosition(of: identifier)
         }
-        return nil
+        return positions
     }
 
-    // 命令で動いている間の差し替えで、見えている項目が画面の上で飛ばないよう、差し替えの前の位置に見せる。
+    private func itemPosition(of identifier: KsItemIdentifier) -> CGFloat? {
+        dataSource.indexPath(for: identifier)
+            .flatMap { collectionView.collectionViewLayout.layoutAttributesForItem(at: $0) }
+            .map { $0.frame.minY - collectionView.contentOffset.y }
+    }
+
+    // 命令で動いている間の差し替えで、見えている項目が画面の上で飛ばないよう、動いた分だけ表示位置をずらす。
     // 行き先までの残りは次のフレームで求め直すため、着地の位置は変わらない。
-    private func keepVisibleItemPositionDuringCommandScroll(_ anchor: (identifier: KsItemIdentifier, position: CGFloat)?) {
-        guard isCommandScrolling, let anchor else { return }
+    //
+    // 並べ替えで一部の項目だけが遠くへ動いても追わないよう、見えていた項目の動きの中央の値を使う。
+    // それでも行き先を通り越すなら、戻る動きになるためずらさない。
+    private func keepVisibleItemsInPlaceDuringCommandScroll(previousPositions: [KsItemIdentifier: CGFloat]) {
+        guard isCommandScrolling, let destination = commandScrollDestination else { return }
         collectionView.layoutIfNeeded()
-        guard
-            let indexPath = dataSource.indexPath(for: anchor.identifier),
-            let frame = collectionView.collectionViewLayout.layoutAttributesForItem(at: indexPath)?.frame
-        else {
-            return
-        }
-        let offset = clampedVerticalOffset(frame.minY - anchor.position)
+        let shifts = previousPositions
+            .compactMap { identifier, previous in itemPosition(of: identifier).map { $0 - previous } }
+            .sorted()
+        guard !shifts.isEmpty, let target = targetOffset(for: destination) else { return }
+        let current = collectionView.contentOffset.y
+        let offset = clampedVerticalOffset(current + shifts[shifts.count / 2])
+        guard (target - current) * (target - offset) >= 0 else { return }
         collectionView.setContentOffset(CGPoint(x: collectionView.contentOffset.x, y: offset), animated: false)
     }
 
@@ -1387,6 +1394,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // 差分の適用の後に表示範囲をコンテンツの末尾へ合わせる。塊の件数が変わる適用の後は UIKit が表示位置を
     // 動かすため、次の実行機会にもう一度合わせる。
     private func scrollToContentBottomAfterReplacement() {
+        discardPositionAdjustments()
         settle(at: .contentBottom)
         performBeforePendingCommands { [weak self] in
             self?.settle(at: .contentBottom)

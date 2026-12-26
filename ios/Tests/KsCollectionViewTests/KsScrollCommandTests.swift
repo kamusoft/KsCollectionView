@@ -224,6 +224,29 @@ final class KsScrollCommandTests: XCTestCase {
         }
     }
 
+    func test動いている間に見えている行だけが遠くへ移っても行き先を通り越さない() async {
+        let rows = Self.makeRows(300)
+        let (controller, scroll, window) = await show(Settings(), rows: rows)
+        defer { window.isHidden = true }
+        await run(.item(50, .start), animated: false, scroll, controller)
+        scroll.scrollTo(id: 100, position: .center)
+        await waitUntilMoving(controller)
+        let moved = controller.collectionView.indexPathsForVisibleItems.min()
+            .flatMap { controller.dataSource.itemIdentifier(for: $0)?.value.base as? Int }
+        guard let moved, moved < 95 else { return XCTFail("見えている行が行き先に近すぎます: \(String(describing: moved))") }
+        var next = rows
+        next.insert(next.remove(at: moved), at: 250)
+        controller.update(configuration: makeConfiguration(Settings(), next, scroll))
+        var largest: CGFloat = 0
+        while controller.isCommandScrolling {
+            largest = max(largest, controller.collectionView.contentOffset.y)
+            await Support.yield(for: .milliseconds(4))
+        }
+        await Support.settleLayout(controller)
+        assertLanded(.item(100, .center), Settings(), controller, "見えている行の移動")
+        XCTAssertLessThan(largest, controller.collectionView.contentOffset.y + 200, "行き先を通り越しています")
+    }
+
     func test動いている間に安全領域が変わっても固定の見出しのすぐ下に着く() async {
         let settings = Settings(pinsGroups: true)
         let (controller, scroll, window) = await show(settings)
@@ -306,10 +329,16 @@ final class KsScrollCommandTests: XCTestCase {
         var next = rows + Self.makeRows(6, from: 5_000, height: 80)
         controller.update(configuration: makeConfiguration(Settings(layout: layout(2)), next, scroll))
         XCTAssertTrue(controller.isApplyingSnapshot, "1 つめの差分の適用が終わっていて、重なりを確かめられません")
+        // 行間も変えて、見ていた位置を控えさせる。
         next[1_290].group += 1
-        controller.update(configuration: makeConfiguration(Settings(layout: layout(2)), next, scroll))
+        let last = Settings(layout: .grid(columns: .fixed(2), rowSpacing: Self.rowSpacing + 3))
+        controller.update(configuration: makeConfiguration(last, next, scroll))
         await Support.settleLayout(controller)
         XCTAssertEqual(controller.collectionView.contentOffset.y, Support.bottomOffset(in: controller), accuracy: 1)
+        // 控えた位置が残っていると、中身の同じ描き直しで戻る。
+        controller.update(configuration: makeConfiguration(last, next, scroll))
+        await Support.settleLayout(controller)
+        XCTAssertEqual(controller.collectionView.contentOffset.y, Support.bottomOffset(in: controller), accuracy: 1, "描き直し")
     }
 
     func test端に留める差し替えは動いている先頭への命令より優先される() async {
@@ -380,6 +409,19 @@ final class KsScrollCommandTests: XCTestCase {
             let collectionView = controller.collectionView!
             XCTAssertEqual(collectionView.contentOffset.y, -collectionView.adjustedContentInset.top, accuracy: 0.5, label)
         }
+    }
+
+    func test余白の変更と同時の取り直しの結果は前の位置へ戻らず先頭を表示する() async {
+        let rows = Self.makeRows(300)
+        let (controller, scroll, window) = await show(Settings(paging: .refreshing), rows: rows)
+        defer { window.isHidden = true }
+        await run(.item(150, .start), animated: false, scroll, controller)
+        // 見ていた項目は、新しい配列にも残る。
+        let results = Self.makeRows(5, from: 1_000) + rows
+        controller.update(configuration: makeConfiguration(Settings(top: 90, paging: .idle), results, scroll))
+        await Support.waitUntil("差分の適用の終わり", value: { controller.isApplyingSnapshot }) { !$0 }
+        await Support.settleLayout(controller)
+        XCTAssertEqual(controller.collectionView.contentOffset.y, 0, accuracy: 0.5)
     }
 
     // MARK: - 列数の変化
