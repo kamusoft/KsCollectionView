@@ -79,3 +79,4 @@
 - 2026-12-26 no-item-placeholder-overlaps-tall-header [観測] 途中の位置を見る iOS のテストが、対象が見えていない・観測できていなくても通っていた (2 周目で 2 件)。その直しも固定回数の待ちで、3 周目で再び指摘された — 根拠: — / 覆すコスト: — / 記録: review-002.md・review-003.md
 - 2026-12-26 no-item-placeholder-overlaps-tall-header [観測] 0 件の表示が一覧に収まらない場合のテストが、初めから表示が出ている状態だけで、待機から現れる流れを見ていなかった。レビュー 3 周と相方の 3 回でも見つからず、差分を絞って見せた 4 回目で Major として見つかった — 根拠: — / 覆すコスト: — / 記録: review-004.md
 - 2026-12-26 no-item-placeholder-overlaps-tall-header [点検] 所要 73 分 (最長のワーカー: 1 周目のレビュー 約 5 分)。review-005.md は APPROVED、verify-003.md は VALID (条件: 4 系統の全件の成功)、相方のレビューは提案 1 回・実装 3 回 (先頭 8ec3e56) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-26 no-item-placeholder-overlaps-tall-header [点検] 統合確認 OK 64edf82 (4 系統の合計 7 分 19 秒 / 上限 10 分。件数は順に 608/48/538/164、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
