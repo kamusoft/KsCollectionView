@@ -6,6 +6,9 @@ import os
 // 控えたオフセットのままだとアンカー全体が表示範囲の外へ出てしまうため、この分だけは必ず残す。
 private let ksMinimumVisibleAnchorLength: CGFloat = 4
 
+// ルートのヘッダー / フッターの中身の高さが、枠の高さと違うとみなす最小の差。画素への丸めの差では測り直さない。
+private let ksMinimumRootSupplementaryHeightDifference: CGFloat = 0.5
+
 #if DEBUG
 // 生存しているセルだけを数えるための弱参照の入れ物。
 private struct KsWeakCell {
@@ -32,11 +35,14 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     }
     // 控えた位置。`offsetFromTop` は表示範囲の上端 (固定中のグループの見出しが上端を覆っていれば
     // その下端) からの距離で、`belowPinnedHeader` は控えたときに固定中の見出しが上端を覆っていたか。
+    // `rootHeaderHeightAtContentTop` は、控えたときにコンテンツの先頭を表示していた場合のルートのヘッダーの枠の
+    // 高さ。上の内側余白が変わっても先頭を表示したままにするために使う。
     private var pendingAnchor: (
         identifier: AnyHashable,
         offsetFromTop: CGFloat,
         belowPinnedHeader: Bool,
-        previousOrder: [AnyHashable]
+        previousOrder: [AnyHashable],
+        rootHeaderHeightAtContentTop: CGFloat?
     )?
     // 控えた位置の世代。位置を控え直すたびに増える。遅らせた復元にはこの番号を持たせ、
     // 番号が変わっていたら (別の経路が控え直したか、控えが捨てられたら) その復元は捨てる。
@@ -112,6 +118,11 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // 見えているルートのヘッダー / フッターの中身を作り直した回数 (内側余白の変化と、最後の項目の後ろの
     // ページングの表示の切り替わり)。余白が変わらない更新で作り直さないことを、この値が動かないことで観測できる。
     private(set) var rootSupplementaryRebuildCount = 0
+    // 中身の高さの変化に合わせて、ルートのヘッダー / フッターの枠を測り直させた回数。高さが変わらない更新で
+    // 測り直さないことを、この値が動かないことで観測できる。
+    private(set) var rootSupplementaryRemeasureCount = 0
+    // 更新の最初にルートのヘッダーの高さを確定させている間か。
+    private var isSettlingRootHeader = false
     // 引っ張って取り直しの処理を呼んだ回数。
     private(set) var pullRefreshCount = 0
     // 引っ張って始めた今回の取り直しの間に、差し替えと同時に先頭を表示したか。表示していなければ、取り直しを
@@ -247,6 +258,12 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
                 reorderAwaitedItems = nil
             }
         }
+        // 先頭・末尾を表示しているかは、ヘッダーの高さを確定させる前の内容で判定する。縮んだ後の短い内容で判定すると、
+        // 末尾を見ていなくても末尾への挿入で新しい末尾へ送り、末尾だけを見ていても先頭への挿入で先頭へ送ってしまう
+        // (core/ADR-0018)。
+        let wasAtContentTop = isAtContentTop
+        let wasAtContentBottom = isAtContentBottom
+        let rootHeaderShrank = settleVisibleRootHeader(configuration.header, wasAtContentBottom: wasAtContentBottom)
         reorderAccessibilityGeneration &+= 1
         let previousLayout = self.configuration.layout
         let previousPadding = self.configuration.contentPadding
@@ -292,7 +309,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         // layout 値と contentPadding のいずれかが変わったらアンカーを控える。
         let layoutChanged = previousLayout != configuration.layout || previousPadding != configuration.contentPadding
         if layoutChanged {
-            captureAnchor()
+            captureAnchor(keepsContentTop: true)
         }
 
         self.configuration = configuration
@@ -317,7 +334,10 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             || groupHeaderLayoutChanged {
             updateVisibleCellSeparators()
         }
-        updateVisibleRootSupplementaryViews()
+        // ヘッダーの中身は更新の最初に新しくしてある。余白と宣言の有無が変わったときだけ、ここでも組み直す。
+        updateVisibleRootSupplementaryViews(
+            includesHeader: supplementaryStructureChanged || previousPadding != configuration.contentPadding
+        )
         // グループの見出しは項目のテンプレートと同じ条件で内容を作り直す (ios/ADR-0006、ios/ADR-0008)。
         // 配列が変わる更新では、差分の適用の完了時にも新しいグループの内容で作り直す。
         // 取り出し方が差し替わった更新では、ここで作り直すと表示中の (古いグループの) 見出しに新しい
@@ -343,7 +363,9 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             rebuildingVisibleCellContentOnEqualItems: rebuildsVisibleCellContent,
             rebuildingSurvivingVisibleCellContent: observedValueChanged,
             regroupingSections: groupingDeclarationChanged || groupValueSourceChanged,
-            precedingPagingState: configuration.paging != nil ? previousPaging?.state : nil
+            precedingPagingState: configuration.paging != nil ? previousPaging?.state : nil,
+            wasAtContentTop: wasAtContentTop,
+            wasAtContentBottom: wasAtContentBottom
         )
         // 上下の内側余白はルートのヘッダー / フッターの枠の中に入る。余白が変わったら、見えている枠を新しい余白で
         // 測り直させる。変わらない更新では作り直さない。
@@ -351,6 +373,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             rebuildVisibleRootSupplementaryViews(ofKinds: [KsSupplementaryKind.rootHeader, KsSupplementaryKind.rootFooter])
         }
         invalidatePagingFooterIfNeeded()
+        remeasureVisibleRootSupplementaryViewsIfNeeded(rootHeaderShrank: rootHeaderShrank)
         updatePagingPlaceholder()
         updatePagingIndicator()
         endPullRefreshIfFinished()
@@ -790,7 +813,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         }
         let padding = configuration.contentPadding
         view.configure(
-            using: UIHostingConfiguration { content }
+            using: UIHostingConfiguration { rootSupplementaryContent(content) }
                 .margins(.all, EdgeInsets(top: padding.top, leading: padding.leading, bottom: 0, trailing: padding.trailing))
         )
     }
@@ -808,9 +831,17 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         }
         let padding = configuration.contentPadding
         view.configure(
-            using: UIHostingConfiguration { content }
+            using: UIHostingConfiguration { rootSupplementaryContent(content) }
                 .margins(.all, EdgeInsets(top: 0, leading: padding.leading, bottom: padding.bottom, trailing: padding.trailing))
         )
+    }
+
+    // ルートのヘッダー / フッターの中身。中身の内側の状態だけで高さが変わったときも、枠を測り直させる。
+    private func rootSupplementaryContent(_ content: some View) -> some View {
+        KsRootSupplementaryPlacement { [weak self] in
+            self?.remeasureVisibleRootSupplementaryViewsIfNeeded()
+        }
+        .callAsFunction { content }
     }
 
     // グループの見出しに、そのグループのグループの値と項目で内容を設定する。塊に割れたグループでは、
@@ -836,13 +867,105 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         view.configure(using: UIHostingConfiguration { content }.margins(.all, 0))
     }
 
-    private func updateVisibleRootSupplementaryViews() {
-        collectionView.visibleSupplementaryViews(
-            ofKind: KsSupplementaryKind.rootHeader
-        ).compactMap { $0 as? KsHostingSupplementaryView }.forEach(configureHeader)
+    private func updateVisibleRootSupplementaryViews(includesHeader: Bool = true) {
+        if includesHeader {
+            updateVisibleRootHeader()
+        }
         collectionView.visibleSupplementaryViews(
             ofKind: KsSupplementaryKind.rootFooter
         ).compactMap { $0 as? KsHostingSupplementaryView }.forEach(configureFooter)
+    }
+
+    private func updateVisibleRootHeader() {
+        collectionView.visibleSupplementaryViews(
+            ofKind: KsSupplementaryKind.rootHeader
+        ).compactMap { $0 as? KsHostingSupplementaryView }.forEach(configureHeader)
+    }
+
+    // 見えているルートのヘッダー / フッターの中身の高さが枠と違っていたら、枠を中身の高さに合わせる。中身は外さず、
+    // 入力中の文字・フォーカス・内側の状態を保つ。高さが同じなら何もしない。
+    //
+    // 枠の高さは、自己サイズの結果を伝える経路でレイアウトに渡す。補助ビューを名指しで無効化する経路は、枠を
+    // いったん推定の高さに戻し、その差の分だけ表示位置を動かすため使わない。
+    //
+    // ヘッダーが少しでも見えていれば、表示位置を動かさずに下の行を押し下げる (縮むときは引き上げる)。ヘッダーが
+    // 表示範囲の上に出ていれば測り直さず、見えている先頭の行の位置を保つ。次に見えたときに新しい中身で測られる。
+    //
+    // 更新の最初に確定させたヘッダーが縮んでいたら `rootHeaderShrank` で渡し、末尾を越えた表示位置を合わせさせる。
+    private func remeasureVisibleRootSupplementaryViewsIfNeeded(rootHeaderShrank: Bool = false) {
+        // ドラッグ中は指の下の一覧を動かさない。ドラッグが終わってから測り直す。
+        guard !isReorderDragging else { return }
+        let headerChange = resizeVisibleRootSupplementaryViews(ofKind: KsSupplementaryKind.rootHeader)
+        let footerChange = resizeVisibleRootSupplementaryViews(ofKind: KsSupplementaryKind.rootFooter)
+        guard rootHeaderShrank || headerChange < 0 || footerChange < 0 else { return }
+        returnToContentBottomIfBeyond()
+    }
+
+    // 内容が短くなって表示範囲が内容の末尾を越えていたら、末尾に合わせる。指で動かしている間は、離したときに
+    // 標準の動きで戻る。
+    private func returnToContentBottomIfBeyond() {
+        guard !collectionView.isDragging else { return }
+        collectionView.layoutIfNeeded()
+        let offset = collectionView.contentOffset
+        let clamped = min(offset.y, clampedVerticalOffset(offset.y))
+        guard clamped < offset.y else { return }
+        collectionView.setContentOffset(CGPoint(x: offset.x, y: clamped), animated: false)
+    }
+
+    // 更新の最初に、見えているルートのヘッダーの中身だけを新しくして、枠の高さを確定させる。縮んだら true を返す。
+    //
+    // 項目・配置・余白の変化より先に行うのは、それらの適用の中で枠が変わると、見えている行の位置が保たれて、伸びた
+    // 分のヘッダーが上へ押し出されるため。ここではほかの構成を前のまま残す。
+    //
+    // 末尾を表示していて (`wasAtContentBottom`) 縮んだときは、表示位置を新しい末尾に合わせておく。越えたまま差分の
+    // 適用に進むと、iOS 17 では越えた分だけ、末尾への挿入の後の末尾の手前で止まる。
+    private func settleVisibleRootHeader(_ header: (() -> AnyView)?, wasAtContentBottom: Bool) -> Bool {
+        guard header != nil, configuration.header != nil else { return false }
+        configuration.header = header
+        updateVisibleRootHeader()
+        let change = resizeVisibleRootSupplementaryViews(ofKind: KsSupplementaryKind.rootHeader)
+        guard change != 0 else { return false }
+        // 前の構成のままのレイアウトで次ページ要求を判定しない。判定は更新の最後に行う。
+        isSettlingRootHeader = true
+        defer { isSettlingRootHeader = false }
+        collectionView.layoutIfNeeded()
+        if change < 0, wasAtContentBottom {
+            returnToContentBottomIfBeyond()
+        }
+        return change < 0
+    }
+
+    // 見えているルートのヘッダー / フッターのうち、中身の高さが枠と違うものの枠を中身に合わせ、高さの変化を返す。
+    private func resizeVisibleRootSupplementaryViews(ofKind kind: String) -> CGFloat {
+        let layout = collectionView.collectionViewLayout
+        var change: CGFloat = 0
+        for case let view as KsHostingSupplementaryView in collectionView.visibleSupplementaryViews(ofKind: kind) {
+            guard
+                view.bounds.width > 0,
+                let height = view.measuredHeight(),
+                abs(height - view.bounds.height) >= ksMinimumRootSupplementaryHeightDifference,
+                let original = layout.layoutAttributesForSupplementaryView(ofKind: kind, at: IndexPath(index: 0)),
+                !isAboveVisibleRect(original.frame),
+                let preferred = original.copy() as? UICollectionViewLayoutAttributes
+            else {
+                continue
+            }
+            preferred.size.height = height
+            let context = layout.invalidationContext(
+                forPreferredLayoutAttributes: preferred,
+                withOriginalAttributes: original
+            )
+            layout.invalidateLayout(with: context)
+            rootSupplementaryRemeasureCount += 1
+            change = height - original.frame.height
+        }
+        return change
+    }
+
+    // 枠が表示範囲の上に出ているか。表示範囲の上端にある高さ 0 の枠は、中身が増えれば見えるため含めない。
+    private func isAboveVisibleRect(_ frame: CGRect) -> Bool {
+        let top = visibleRect.minY
+        return frame.minY < top && frame.maxY <= top
     }
 
     // 表示中のグループの見出し (塊の見出しを含む) の内容を、現在の構成と塊の表で設定し直す。
@@ -901,7 +1024,9 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         rebuildingVisibleCellContentOnEqualItems: Bool = true,
         rebuildingSurvivingVisibleCellContent: Bool = false,
         regroupingSections: Bool = false,
-        precedingPagingState: KsPagingState? = nil
+        precedingPagingState: KsPagingState? = nil,
+        wasAtContentTop: Bool = false,
+        wasAtContentBottom: Bool = false
     ) {
         // 塊の件数は現在の layout と解決済みの列数から決まる (ios/ADR-0009)。件数が変われば
         // 塊の切れ目が列の途中に落ちるため、配列が同値でも組み直す。
@@ -1050,7 +1175,13 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         // 留める。留めないと、末尾への挿入は表示範囲の下へ足されて見えない。レイアウトは差分の適用の
         // 中で更新の後の表示位置を問い合わせるので、その間だけ留める端を渡す。
         compositionalLayout?.edgeToKeepAfterUpdate = animates
-            ? edgeToKeep(previous: currentIdentifiers, next: identifiers, precedingPagingState: precedingPagingState)
+            ? edgeToKeep(
+                previous: currentIdentifiers,
+                next: identifiers,
+                precedingPagingState: precedingPagingState,
+                wasAtContentTop: wasAtContentTop,
+                wasAtContentBottom: wasAtContentBottom
+            )
             : nil
         defer { compositionalLayout?.edgeToKeepAfterUpdate = nil }
         // 取り直しの結果は差し替えと同時に先頭から表示する (core/ADR-0021)。アニメーションを切る差し替え
@@ -1098,7 +1229,9 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     private func edgeToKeep(
         previous: [KsItemIdentifier],
         next: [KsItemIdentifier],
-        precedingPagingState: KsPagingState?
+        precedingPagingState: KsPagingState?,
+        wasAtContentTop: Bool,
+        wasAtContentBottom: Bool
     ) -> KsContentEdge? {
         guard hasAppliedSnapshot, !next.isEmpty else { return nil }
         if showsTopOnReplacement(precedingPagingState: precedingPagingState) {
@@ -1107,15 +1240,11 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             }
             return .top
         }
-        let insets = collectionView.adjustedContentInset
-        let offset = collectionView.contentOffset.y
-        let top = -insets.top
-        let bottom = max(top, collectionView.contentSize.height + insets.bottom - collectionView.bounds.height)
         let previousIdentifiers = Set(previous)
-        if offset - top < 1, let first = next.first, !previousIdentifiers.contains(first) {
+        if wasAtContentTop, let first = next.first, !previousIdentifiers.contains(first) {
             return .top
         }
-        if bottom - offset < 1, let last = next.last, !previousIdentifiers.contains(last) {
+        if wasAtContentBottom, let last = next.last, !previousIdentifiers.contains(last) {
             if let precedingPagingState, precedingPagingState != .endReached {
                 return nil
             }
@@ -1498,7 +1627,9 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // 固定中のグループの見出しが上端を覆っているときは、オフセットを見出しの下端から測る。
     // 復元は新しい items の適用とレイアウトの確定が済んでから行う。
     // 旧順序は、アンカー自身が同時に削除されたときの近傍解決に使う。
-    private func captureAnchor() {
+    // `keepsContentTop` を渡すと、コンテンツの先頭を表示していたとき、ルートのヘッダーの枠の高さの変化の分は
+    // 表示位置ではなく下の行を動かす。
+    private func captureAnchor(keepsContentTop: Bool = false) {
         guard
             let identifier = leadingVisibleID(),
             let indexPath = dataSource.indexPath(for: KsItemIdentifier(identifier)),
@@ -1511,9 +1642,34 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             identifier,
             attributes.frame.minY - collectionView.bounds.minY - coverage,
             coverage > 0,
-            appliedIdentifiers.map(\.value)
+            appliedIdentifiers.map(\.value),
+            keepsContentTop && isAtContentTop ? rootHeaderHeight() : nil
         )
         anchorGeneration &+= 1
+    }
+
+    // コンテンツの先頭を表示しているか (1pt 未満の差は一致とみなす)。
+    private var isAtContentTop: Bool {
+        collectionView.contentOffset.y + collectionView.adjustedContentInset.top < 1
+    }
+
+    // コンテンツの末尾を表示しているか (1pt 未満の差は一致とみなす)。
+    private var isAtContentBottom: Bool {
+        let insets = collectionView.adjustedContentInset
+        let bottom = max(
+            -insets.top,
+            collectionView.contentSize.height + insets.bottom - collectionView.bounds.height
+        )
+        return bottom - collectionView.contentOffset.y < 1
+    }
+
+    // ルートのヘッダーの枠の高さ。ヘッダーの宣言が無ければ、余白の分の空白だけが置かれていても nil を返す。
+    private func rootHeaderHeight() -> CGFloat? {
+        guard configuration.header != nil else { return nil }
+        return collectionView.collectionViewLayout.layoutAttributesForSupplementaryView(
+            ofKind: KsSupplementaryKind.rootHeader,
+            at: IndexPath(index: 0)
+        )?.frame.height
     }
 
     // 控えた位置を捨てる。世代を進めることで、遅らせてある復元もこの控えを戻さなくなる。
@@ -1589,6 +1745,9 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             if headerHeight > 0 {
                 offsetFromTop = max(0, offsetFromTop) + pinnedGroupHeaderTopInset + headerHeight
             }
+        }
+        if let previousHeight = anchor.rootHeaderHeightAtContentTop, let height = rootHeaderHeight() {
+            offsetFromTop += height - previousHeight
         }
         collectionView.setContentOffset(
             CGPoint(
@@ -1696,6 +1855,8 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             deferredConfiguration = nil
             update(configuration: deferred)
         }
+        // ドラッグの間に内側の状態だけで高さが変わったヘッダー / フッターを測り直す。
+        remeasureVisibleRootSupplementaryViewsIfNeeded()
         // 差分の適用中なら、適用の完了時に実行と判定が行われる。
         if !isApplyingSnapshot {
             flushPendingCommands()
@@ -1964,7 +2125,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         let padding = configuration.contentPadding
         view.configure(
             using: UIHostingConfiguration {
-                KsPagingFooterStack(paging: pagingContent, footer: footer, padding: padding)
+                rootSupplementaryContent(KsPagingFooterStack(paging: pagingContent, footer: footer, padding: padding))
             }
             .margins(.all, 0)
         )
@@ -2167,6 +2328,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             hasAppliedSnapshot,
             !isApplyingSnapshot,
             !isReorderDragging,
+            !isSettlingRootHeader,
             collectionView.window != nil
         else {
             return
