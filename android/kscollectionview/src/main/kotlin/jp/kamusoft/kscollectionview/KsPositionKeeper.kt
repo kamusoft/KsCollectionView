@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
  */
 internal class KsPositionKeeper<Item> {
     private var items: List<Item>? = null
+    private var plan: KsGroupPlan? = null
     private var columns: Int = 0
     private var pagingState: KsPagingState? = null
 
@@ -60,6 +61,7 @@ internal class KsPositionKeeper<Item> {
      * @param safeTopPx 表示範囲の上端から、固定中の見出しを止める安全領域の境目までの長さ
      * @param pagingState ページングの状態。ページングを付けていなければ null
      * @param isPullRefreshing Pull to Refresh で始めた取り直しのインジケータを出している間か
+     * @param emptyDisplayHeight 直前まで出ていた、0 件のときのページングの表示の項目の高さ
      */
     fun onUpdate(
         state: LazyGridState,
@@ -71,8 +73,11 @@ internal class KsPositionKeeper<Item> {
         safeTopPx: Int = 0,
         pagingState: KsPagingState? = null,
         isPullRefreshing: Boolean = false,
+        emptyDisplayHeight: Int = 0,
     ) {
         val previousItems = this.items
+        val previousPlan = this.plan
+        this.plan = plan
         val previousColumns = this.columns
         // 直前の状態は、ページングを付けているときだけ使う (途中から付けたときは無しとする)。
         val precedingPagingState = if (pagingState != null) this.pagingState else null
@@ -80,7 +85,19 @@ internal class KsPositionKeeper<Item> {
         this.columns = columns
         this.pagingState = pagingState
         if (previousItems == null) return
-        if (previousItems !== items && keepEdge(state, previousItems, items, key, plan, precedingPagingState, isPullRefreshing)) return
+        val belowHeader = previousPlan?.let { distanceBelowHeader(state, it, emptyDisplayHeight) }
+        if (previousItems.isEmpty() && items.isEmpty()) {
+            // 0 件の表示の出し入れ。先頭にあったフッターを保つと、表示の高さの分だけ位置がずれる。
+            if (belowHeader != null && previousPlan.hasEmptyDisplay != plan.hasEmptyDisplay) {
+                state.requestScrollToItem(plan.leadingCount, belowHeader)
+            }
+            return
+        }
+        if (previousItems !== items &&
+            keepEdge(state, previousItems, items, key, plan, precedingPagingState, isPullRefreshing, belowHeader)
+        ) {
+            return
+        }
         if (previousColumns != columns && plan.pinsHeaders) {
             keepBelowPinnedHeader(state, items, key, placementOf, safeTopPx)
         }
@@ -96,6 +113,7 @@ internal class KsPositionKeeper<Item> {
      *
      * @param precedingPagingState 差し替えの直前のページングの状態。ページングを付けていなければ null
      * @param isPullRefreshing Pull to Refresh で始めた取り直しの間か。その間の差し替えは先頭にする
+     * @param belowHeader 0 件の一覧で、ルートのヘッダーの下端から表示範囲の先頭までの長さ ([distanceBelowHeader])
      */
     private fun keepEdge(
         state: LazyGridState,
@@ -105,6 +123,7 @@ internal class KsPositionKeeper<Item> {
         plan: KsGroupPlan,
         precedingPagingState: KsPagingState?,
         isPullRefreshing: Boolean,
+        belowHeader: Int?,
     ): Boolean {
         if (items.isEmpty()) return false
         if (isPullRefreshing || precedingPagingState == KsPagingState.Refreshing) {
@@ -113,7 +132,7 @@ internal class KsPositionKeeper<Item> {
         }
         if (previousItems.isEmpty()) {
             if (precedingPagingState == null) return false
-            return keepFromEmpty(state, items, key, plan, precedingPagingState)
+            return keepFromEmpty(state, items, key, plan, precedingPagingState, belowHeader)
         }
         val atStart = !state.canScrollBackward
         val atEnd = !state.canScrollForward
@@ -135,6 +154,20 @@ internal class KsPositionKeeper<Item> {
     }
 
     /**
+     * 0 件の一覧で、ルートのヘッダーの下端から表示範囲の先頭までの長さ。ヘッダーが見えているか、先頭を
+     * 表示していれば null (そのままで位置が保たれる)。
+     *
+     * @param plan 今のレイアウトに反映されている構成
+     */
+    private fun distanceBelowHeader(state: LazyGridState, plan: KsGroupPlan, emptyDisplayHeight: Int): Int? {
+        if (plan.itemCount > 0 || !state.canScrollBackward) return null
+        val firstVisible = state.firstVisibleItemIndex
+        if (firstVisible < plan.leadingCount) return null
+        val passesDisplay = plan.hasEmptyDisplay && firstVisible > plan.leadingCount
+        return state.firstVisibleItemScrollOffset + if (passesDisplay) emptyDisplayHeight else 0
+    }
+
+    /**
      * ページングを付けた 0 件の一覧に項目が届いたときの置き方。
      *
      * 0 件でも 0 件の表示とフッターの枠を置くため、既定の位置の保ち方では、表示範囲の先頭にあった枠を
@@ -148,17 +181,14 @@ internal class KsPositionKeeper<Item> {
         key: (Item) -> Any,
         plan: KsGroupPlan,
         precedingPagingState: KsPagingState,
+        belowHeader: Int?,
     ): Boolean {
         if (!state.canScrollBackward) {
             state.requestScrollToItem(0)
             return true
         }
-        val firstVisible = state.firstVisibleItemIndex
-        if (firstVisible >= plan.leadingCount) {
-            // ヘッダーが表示範囲の外なら、保つ枠が無くなるか項目の後ろへ動くため、項目の先頭からの位置に直す。
-            val offset = if (firstVisible == plan.leadingCount) state.firstVisibleItemScrollOffset else 0
-            state.requestScrollToItem(plan.leadingCount, offset)
-        }
+        // ヘッダーが表示範囲の外なら、保つ枠が無くなるか項目の後ろへ動くため、項目の先頭からの位置に直す。
+        if (belowHeader != null) state.requestScrollToItem(plan.leadingCount, belowHeader)
         if (precedingPagingState == KsPagingState.EndReached && !state.canScrollForward) {
             appearing.replace(appendedKeys(emptyList(), items, key, plan))
             endFollowRequestCount += 1

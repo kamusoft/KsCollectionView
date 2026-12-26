@@ -128,6 +128,8 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // 引っ張って始めた今回の取り直しの間に、差し替えと同時に先頭を表示したか。表示していなければ、取り直しを
     // 終えるときに先頭を表示する (結果が前と同じ配列で、差し替えが起きなかった場合)。
     private var pullRefreshShowedContentTop = false
+    // 今回の更新で、取り直しの結果として先頭を表示したか。
+    private var showedContentTopInUpdate = false
     // 一覧が参照しているページングの状態。一覧が状態を書き換えないことを観測するために読む。
     var pagingState: KsPagingState? { configuration.paging?.state }
     // 表示の変化に備えて控えた位置を持っているかどうか。控えが捨てられる契機を観測するために読む。
@@ -264,6 +266,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         let wasAtContentTop = isAtContentTop
         let wasAtContentBottom = isAtContentBottom
         let previousOffset = collectionView.contentOffset.y
+        showedContentTopInUpdate = false
         let losesAllItems = !appliedIdentifiers.isEmpty && configuration.items.isEmpty
         let rootHeaderShrank = settleVisibleRootHeader(configuration.header, wasAtContentBottom: wasAtContentBottom)
         reorderAccessibilityGeneration &+= 1
@@ -379,7 +382,10 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         invalidatePagingFooterIfNeeded()
         remeasureVisibleRootSupplementaryViewsIfNeeded(rootHeaderShrank: rootHeaderShrank)
         layoutPagingPlaceholder()
-        keepContentOffsetWhileEmpty(previousOffset, animated: losesAllItems)
+        // 取り直しの結果で先頭を表示した更新では、前の位置に戻さない (core/ADR-0021)。
+        if !showedContentTopInUpdate {
+            keepContentOffsetWhileEmpty(previousOffset, animated: losesAllItems)
+        }
         updatePagingIndicator()
         endPullRefreshIfFinished()
         syncPullRefreshControl()
@@ -1288,6 +1294,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
 
     // 差分の適用の後に表示範囲をコンテンツの先頭へ合わせる。控えていた位置は戻さない。
     private func scrollToContentTopAfterReplacement() {
+        showedContentTopInUpdate = true
         if isPullRefreshing {
             pullRefreshShowedContentTop = true
         }
@@ -2205,8 +2212,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         placeholder.onContentLayout = { [weak self] in
             self?.layoutPagingPlaceholder()
         }
-        // スクロールインジケータより奥に描く。
-        collectionView.insertSubview(placeholder, at: 0)
+        collectionView.addSubview(placeholder)
         pagingPlaceholderView = placeholder
         return placeholder
     }

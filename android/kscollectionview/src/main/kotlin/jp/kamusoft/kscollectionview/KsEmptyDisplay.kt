@@ -100,6 +100,9 @@ internal class KsRootSlotHeights {
     private var headerHeight by mutableIntStateOf(KsUnmeasuredHeight)
     private var footerHeight by mutableIntStateOf(KsUnmeasuredHeight)
 
+    /** 0 件の表示を載せた項目の、最後に測った高さ。位置を求めるときにだけ読むため、変化を通知しない。 */
+    var emptyDisplay: Int = 0
+
     val header: Int? get() = headerHeight.takeIf { it != KsUnmeasuredHeight }
     val footer: Int? get() = footerHeight.takeIf { it != KsUnmeasuredHeight }
 
@@ -158,14 +161,22 @@ internal class KsEmptyDisplayMetrics(
         val headerHeight = if (hasHeader) heights.header ?: 0 else 0
         val available = placement.availableHeight(headerHeight, footerHeight)
         val natural = measurable.naturalHeightOrNull(containerWidth)
-        val maxHeight = if (natural != null) maxOf(natural, available) else placement.safeHeight
+        val maxHeight = when {
+            natural != null -> maxOf(natural, available)
+            // 自然な高さが分からない中身には、残りの場所の高さを渡す (広がる中身がフッターを押し出さないように)。
+            // 高いヘッダーで残りがわずかなときは、中の操作まで見えなくなるため、見えている範囲の高さを渡す。
+            available * 2 >= placement.safeHeight -> available
+            else -> placement.safeHeight
+        }
         val placeable = measurable.measure(
             Constraints(minWidth = containerWidth, maxWidth = containerWidth, minHeight = 0, maxHeight = maxHeight),
         )
         val offset = placement.displayOffsetInItem(placeable.height)
         // 左右の余白で狭めず、一覧の幅いっぱいに置く。
         val left = contentPadding.calculateLeftPadding(layoutDirection).roundToPx()
-        layout(constraints.maxWidth, placement.itemHeight(placeable.height)) {
+        val itemHeight = placement.itemHeight(placeable.height)
+        heights.emptyDisplay = itemHeight
+        layout(constraints.maxWidth, itemHeight) {
             placeable.place(-left, offset)
         }
     }

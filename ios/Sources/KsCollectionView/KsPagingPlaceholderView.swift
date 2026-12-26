@@ -3,8 +3,14 @@ import UIKit
 // 項目が 0 件のときのページングの表示 (最初の読み込み中・失敗・空) を載せる入れ物。ルートのヘッダーとフッターの
 // 間に、中身の一部として置く (core/ADR-0039)。置く位置と高さは、一覧の側が内容の座標で決める。
 //
+// ルートのヘッダー / フッターを宣言しない一覧では、上下の内側余白の分だけの空の枠と重なることがある。枠に
+// 隠れて中の操作 (再試行) を押せなくならないよう、枠より手前に置く。
+//
 // 入れ物は一覧の幅いっぱいに広がり、中身は自然な大きさのまま横の中央に置く。中身の外のタッチは受けず、下の一覧へ通す。
 internal final class KsPagingPlaceholderView: UIView {
+    // 補助ビュー (グループの見出しは zIndex 2) とセルより手前、スクロールインジケータ (1,000) より奥に描く奥行き。
+    static let zPosition: CGFloat = 500
+
     // 中身の大きさが変わったかもしれないときに呼ぶ。置き場を求め直させる。
     var onContentLayout: (() -> Void)?
 
@@ -19,6 +25,7 @@ internal final class KsPagingPlaceholderView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
+        layer.zPosition = Self.zPosition
     }
 
     @available(*, unavailable)

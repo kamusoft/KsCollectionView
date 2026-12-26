@@ -650,6 +650,7 @@ public fun <Item> KsCollectionView(
                 safeTopPx = topSafeArea.overlapPx(),
                 pagingState = paging?.state,
                 isPullRefreshing = isPullRefreshing,
+                emptyDisplayHeight = rootSlotHeights.emptyDisplay,
             )
         }
 

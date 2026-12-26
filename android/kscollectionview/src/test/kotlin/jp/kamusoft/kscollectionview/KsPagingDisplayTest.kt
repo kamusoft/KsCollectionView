@@ -8,18 +8,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -327,12 +324,6 @@ internal class KsPagingDisplayTest {
 
     private fun assertNoText(texts: List<String>) {
         assertTrue("読み込み中の表示に文言がある (実測 $texts)", texts.isEmpty())
-    }
-
-    /** 節点の上から [topFraction] の高さ・横の真ん中を押す。 */
-    private fun androidx.compose.ui.test.SemanticsNodeInteraction.performClickAt(topFraction: Float) {
-        performTouchInput { click(Offset(centerX, height * topFraction)) }
-        composeTestRule.waitForIdle()
     }
 
     /** コンポーズの根のビューへ、上端にステータスバー・下端にナビゲーションバーの insets を配る。 */

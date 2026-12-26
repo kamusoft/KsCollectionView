@@ -161,6 +161,24 @@ internal class KsEmptyDisplayTest {
         }
     }
 
+    /** 失敗と空を差し替えていない一覧では場所を取らず、フッターはヘッダーの直後に来る。中身の無い差し替えは場所を取る。 */
+    @Test
+    fun onlyDeclaredDisplaysTakeSpace() {
+        val screen = Screen(header = 100.dp, hasFooter = true, substitutes = false)
+        setContent(screen)
+        for (state in listOf(KsPagingState.Idle, KsPagingState.Failed, KsPagingState.EndReached)) {
+            composeTestRule.runOnUiThread { screen.vm.state = state }
+            composeTestRule.waitForIdle()
+            assertNear(100.dp, composeTestRule.topOfTag("footer"), "$state")
+        }
+        composeTestRule.runOnUiThread {
+            screen.substitutes = true
+            screen.display = {}
+        }
+        composeTestRule.waitForIdle()
+        assertNear(600.dp, composeTestRule.bottomOfTag("footer"), "中身の無い差し替え")
+    }
+
     /** ヘッダーもフッターも無い一覧では余白で動かず、横も余白で狭めない。片方だけのときは反対側の余白を除く。 */
     @Test
     fun paddingMovesDisplayOnlyWithHeaderOrFooter() {
@@ -260,6 +278,12 @@ internal class KsEmptyDisplayTest {
         }
         settleHeights()
         assertNear(325.dp, center("display"), "大きさを後から決める表示")
+        composeTestRule.runOnUiThread {
+            screen.display = { BoxWithConstraints(Modifier.fillMaxSize().testTag("display")) { filling() } }
+        }
+        composeTestRule.waitForIdle()
+        assertNear(550.dp, composeTestRule.bottomOfTag("footer") - footerHeight, "大きさを後から決めて広がる表示")
+        assertNear(325.dp, center("message"), "大きさを後から決めて広がる表示の中身")
     }
 
     // ---- 大きさの変化 ----
@@ -275,6 +299,13 @@ internal class KsEmptyDisplayTest {
             val fits = header <= 490.dp
             assertNear(if (fits) (header + 550.dp) / 2 else header + 30.dp, center("display"), "ヘッダー $header")
             assertNear(if (fits) 550.dp else header + 60.dp, composeTestRule.topOfTag("footer"), "ヘッダー $header")
+        }
+        // ヘッダーの内側の状態だけで変える。
+        for (extra in listOf(200.dp, 0.dp)) {
+            composeTestRule.runOnUiThread { screen.headerExtra = extra }
+            settleHeights()
+            assertNear((100.dp + extra + 550.dp) / 2, center("display"), "ヘッダーの内側 $extra")
+            assertNear(550.dp, composeTestRule.topOfTag("footer"), "ヘッダーの内側 $extra")
         }
         for (display in listOf(300.dp, 480.dp, 60.dp)) {
             composeTestRule.runOnUiThread { screen.displayHeight = display }
@@ -406,6 +437,40 @@ internal class KsEmptyDisplayTest {
         assertNear(displayTop + rowHeight * firstVisible, composeTestRule.topOfTag("item-$firstVisible"), "項目の位置")
     }
 
+    /** 先頭に見えているのが高いフッターでも、0 件の表示の出し入れと項目の到着で、中身の中の位置が変わらない。 */
+    @Test
+    fun positionIsKeptWhenFooterIsFirstVisible() {
+        val screen = Screen(state = KsPagingState.Appending, header = 100.dp, hasFooter = true)
+        screen.footerHeight = 2_000.dp
+        setContent(screen)
+        repeat(2) {
+            composeTestRule.onNodeWithTag("list").performTouchInput {
+                swipeUp(startY = bottom - 10f, endY = bottom - 210f, durationMillis = 1_000)
+            }
+            composeTestRule.waitForIdle()
+        }
+        // フッターの上端の上にある高さは、ヘッダー 100 と、出ていれば表示 60。
+        val offset = 160.dp - composeTestRule.topOfTag("footer")
+        assertTrue("フッターが先頭に見えている (前提): $offset", offset > 200.dp && offset < 800.dp)
+        for ((state, above) in listOf(
+            KsPagingState.Idle to 100.dp,
+            KsPagingState.Appending to 160.dp,
+            KsPagingState.Idle to 100.dp,
+            KsPagingState.Failed to 160.dp,
+        )) {
+            composeTestRule.runOnUiThread { screen.vm.state = state }
+            composeTestRule.waitForIdle()
+            assertNear(above - offset, composeTestRule.topOfTag("footer"), "$state")
+        }
+        composeTestRule.runOnUiThread {
+            screen.vm.items = testItems(50)
+            screen.vm.state = KsPagingState.Idle
+        }
+        composeTestRule.waitForIdle()
+        val index = 6
+        assertNear(100.dp + rowHeight * index - offset, composeTestRule.topOfTag("item-$index"), "項目の到着")
+    }
+
     /** 高いヘッダーの末尾で終端の空を見ているときに届いた項目は、末尾まで見える (末尾への挿入の規則のまま)。 */
     @Test
     fun itemAfterEndReachedAtEndStaysAtEnd() {
@@ -522,6 +587,7 @@ internal class KsEmptyDisplayTest {
         displayHeight: Dp = 60.dp,
         height: Dp = 600.dp,
         display: (@Composable () -> Unit)? = null,
+        substitutes: Boolean = true,
         val refreshable: Boolean = false,
     ) {
         val vm = KsPagingProbeVm(items, state)
@@ -534,6 +600,8 @@ internal class KsEmptyDisplayTest {
         var width by mutableStateOf(300.dp)
         var height by mutableStateOf(height)
         var display: (@Composable () -> Unit)? by mutableStateOf(display)
+        var substitutes by mutableStateOf(substitutes)
+        var headerExtra by mutableStateOf(0.dp)
         var headerTaps = 0
     }
 
@@ -569,7 +637,7 @@ internal class KsEmptyDisplayTest {
                 header = if (header != null) {
                     {
                         Box(
-                            Modifier.fillMaxWidth().height(header).clickable { screen.headerTaps += 1 }
+                            Modifier.fillMaxWidth().height(header + screen.headerExtra).clickable { screen.headerTaps += 1 }
                                 .testTag("header"),
                         )
                     }
@@ -585,8 +653,12 @@ internal class KsEmptyDisplayTest {
                     state = vm.state,
                     onLoadMore = vm.loadMore,
                     loadingPlaceholder = { Display(screen) },
-                    failedPlaceholder = { retry -> Display(screen, Modifier.clickable(onClick = retry)) },
-                    emptyPlaceholder = { Display(screen) },
+                    failedPlaceholder = if (screen.substitutes) {
+                        { retry -> Display(screen, Modifier.clickable(onClick = retry)) }
+                    } else {
+                        null
+                    },
+                    emptyPlaceholder = if (screen.substitutes) ({ Display(screen) }) else null,
                 ),
                 onRefresh = if (screen.refreshable) vm.refresh else null,
             ) { template { item -> Box(Modifier.fillMaxWidth().height(rowHeight).testTag(item.id)) } }

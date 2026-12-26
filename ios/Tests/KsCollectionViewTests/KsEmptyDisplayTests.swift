@@ -97,6 +97,44 @@ final class KsEmptyDisplayTests: XCTestCase {
         }
     }
 
+    func test差し替えていない失敗と空は場所を取らず中身の無い差し替えは場所を取る() async {
+        for substitutes in [false, true] {
+            for state in [KsPagingState.idle, .failed, .endReached] {
+                var view = KsCollectionView([KsPagingRow](), layout: .list) { _ in KsPagingFixedView(text: "", height: 1) }
+                    .paging(state) {}
+                    .header { KsPagingLabeledView(label: "ヘッダー", height: 100) }
+                    .footer { KsPagingLabeledView(label: "フッター", height: Self.footerHeight) }
+                if substitutes {
+                    view = view.pagingFailedPlaceholder { _ in EmptyView() }.pagingEmptyPlaceholder { EmptyView() }
+                }
+                let controller = KsCollectionViewController(configuration: view.configuration)
+                let window = Support.show(controller, size: Self.size)
+                defer { window.isHidden = true }
+                let takesSpace = substitutes && state != .idle
+                await waitForFooter(top: takesSpace ? 750 : 100, in: controller, "\(state) / 差し替え \(substitutes)")
+            }
+        }
+    }
+
+    // 内側余白の分だけの空の枠と重なっても、0 件の表示が操作を受ける。
+    func test余白の枠と重なった表示も押せる() async {
+        for (top, bottom) in [(CGFloat(500), CGFloat(0)), (0, 500)] {
+            let controller = makeController(state: .failed)
+            let window = Support.show(controller, size: Self.size)
+            defer { window.isHidden = true }
+            controller.update(configuration: makeConfiguration(state: .failed, top: top, bottom: bottom))
+            let safeArea = controller.collectionView.safeAreaInsets
+            let middle = (safeArea.top + Self.size.height - safeArea.bottom) / 2
+            await waitForDisplay(top: middle - Self.displayHeight / 2, in: controller, "余白 \(top) / \(bottom)")
+            let hit = window.hitTest(CGPoint(x: 195, y: middle), with: nil)
+            let placeholder = controller.pagingPlaceholderView
+            XCTAssertTrue(
+                hit.map { view in placeholder.map { view.isDescendant(of: $0) } ?? false } ?? false,
+                "0 件の表示に当たりません (余白 \(top) / \(bottom)): \(String(describing: hit))"
+            )
+        }
+    }
+
     func test高いヘッダーの下の表示とフッターは末尾までスクロールすると見える() async {
         let controller = makeController(header: 1_000, footer: true, state: .failed)
         let window = Support.show(controller, size: Self.size)
@@ -235,6 +273,10 @@ final class KsEmptyDisplayTests: XCTestCase {
         Support.scroll(controller, to: 150)
         for state in [KsPagingState.appending, .endReached, .idle, .failed] {
             controller.update(configuration: makeConfiguration(header: 1_000, footer: true, state: state))
+            // 途中の位置を経ずに、更新の直後から新しい場所にある。
+            controller.collectionView.layoutIfNeeded()
+            let footer = Support.rootFooterView(in: controller)
+            XCTAssertNil(footer?.layer.animation(forKey: "position"), "フッターが動いて移っています (\(state))")
             await waitForFooter(top: state == .idle ? 1_000 : 1_060, in: controller, "\(state)")
             XCTAssertEqual(controller.collectionView.contentOffset.y, 150, accuracy: 0.5, "位置が動いています (\(state))")
         }
@@ -244,6 +286,18 @@ final class KsEmptyDisplayTests: XCTestCase {
         controller.update(configuration: makeConfiguration(header: 1_000, footer: true, state: .idle))
         await waitForFooter(top: 1_000, in: controller, "末尾で表示が消える")
         await Support.waitUntil("末尾に収まる", value: { controller.collectionView.contentOffset.y }) { abs($0 - 250) < 0.5 }
+    }
+
+    // 取り直しの結果が 0 件のままでも、項目がある一覧と同じく先頭を表示する (core/ADR-0021)。
+    func test0件のまま取り直しが終わると先頭を表示する() async {
+        let controller = makeController(header: 1_000, footer: true, state: .refreshing)
+        let window = Support.show(controller, size: Self.size)
+        defer { window.isHidden = true }
+        await waitForFooter(top: 1_060, in: controller, "はじめ")
+        await Support.scrollToBottom(controller)
+        controller.update(configuration: makeConfiguration(header: 1_000, footer: true, state: .endReached))
+        await Support.settleLayout(controller)
+        XCTAssertEqual(controller.collectionView.contentOffset.y, 0, accuracy: 0.5)
     }
 
     func test0件から項目が届くと先頭では先頭のまま下では位置を保つ() async {
@@ -278,6 +332,14 @@ final class KsEmptyDisplayTests: XCTestCase {
             await Support.waitForItems(50, in: controller)
             Support.scroll(controller, to: offset)
             controller.update(configuration: makeConfiguration(header: header, footer: true, state: .endReached))
+            // 動きの途中で行き過ぎたり戻ったりしない。
+            var positions: [CGFloat] = []
+            for _ in 0..<40 {
+                try? await Task.sleep(for: .milliseconds(10))
+                if let layer = controller.collectionView.layer.presentation() { positions.append(layer.bounds.minY) }
+            }
+            XCTAssertTrue(positions.allSatisfy { $0 >= expected - 1 && $0 <= offset + 1 }, "行き過ぎています (\(label)): \(positions)")
+            XCTAssertTrue(zip(positions, positions.dropFirst()).allSatisfy { $0 >= $1 - 1 }, "戻っています (\(label)): \(positions)")
             await Support.waitForItems(0, in: controller)
             await Support.settleLayout(controller)
             let isTall = header > 800
@@ -326,7 +388,15 @@ final class KsEmptyDisplayTests: XCTestCase {
     // MARK: - 操作
 
     func test高いヘッダーの操作と再試行がどちらも押せる() async {
-        let controller = makeController(header: 700, footer: true, state: .failed)
+        // 中の操作には UIKit のボタンを使う。SwiftUI のボタンは、試験から押した扱いにできないため。
+        let probe = KsPagingProbe()
+        var headerTaps = 0
+        let view = KsCollectionView([KsPagingRow](), layout: .list) { _ in KsPagingFixedView(text: "", height: 1) }
+            .paging(.failed, onLoadMore: probe.loadMoreAction)
+            .pagingFailedPlaceholder { retry in KsEmptyDisplayButton(action: retry).frame(width: 390, height: 60) }
+            .header { KsEmptyDisplayButton { headerTaps += 1 }.frame(width: 390, height: 700) }
+            .footer { KsPagingLabeledView(label: "フッター", height: Self.footerHeight) }
+        let controller = KsCollectionViewController(configuration: view.configuration)
         let window = Support.show(controller, size: Self.size)
         defer { window.isHidden = true }
         await waitForDisplay(top: 700, in: controller, "はじめ")
@@ -339,6 +409,12 @@ final class KsEmptyDisplayTests: XCTestCase {
         XCTAssertTrue(center.map { $0.isDescendant(of: header) } ?? false, "ヘッダーに当たりません: \(String(describing: center))")
         let display = window.hitTest(CGPoint(x: 195, y: 730), with: nil)
         XCTAssertTrue(display.map { $0.isDescendant(of: placeholder) } ?? false, "0 件の表示に当たりません: \(String(describing: display))")
+        (center as? UIButton)?.sendActions(for: .touchUpInside)
+        XCTAssertEqual(headerTaps, 1, "ヘッダーの操作が行われません")
+        XCTAssertEqual(probe.loadMoreCount, 0)
+        (display as? UIButton)?.sendActions(for: .touchUpInside)
+        await Support.waitUntil("再試行の次ページ要求", value: { probe.loadMoreCount }) { $0 == 1 }
+        XCTAssertEqual(headerTaps, 1)
         // 0 件の表示の上から始めたドラッグも、一覧のスクロールになる。
         XCTAssertTrue(placeholder.isDescendant(of: controller.collectionView))
     }
@@ -492,6 +568,16 @@ final class KsEmptyDisplayTests: XCTestCase {
 @MainActor
 private final class KsEmptyDisplayHeightModel: ObservableObject {
     @Published var height: CGFloat = 0
+}
+
+private struct KsEmptyDisplayButton: UIViewRepresentable {
+    let action: @MainActor () -> Void
+
+    func makeUIView(context: Context) -> UIButton {
+        UIButton(primaryAction: UIAction { _ in action() })
+    }
+
+    func updateUIView(_ uiView: UIButton, context: Context) {}
 }
 
 // 高さをモデルで決める中身。
