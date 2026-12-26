@@ -18,3 +18,7 @@
 - 2026-12-26 android-sample-status-bar-contrast [決定] README の 6 枚を差し替えた。担当・レビュアー・メインがそれぞれ 1 枚ずつ開き、個人を特定する情報と外から取得した画像が写っていないことを確かめた。採否はオーナーが見る — 根拠: 優先順の 1 / 覆すコスト: 低 (画像の差し替え) / 記録: assets/ の 6 枚・evidence/verification-and-screenshots.md
 - 2026-12-26 android-sample-status-bar-contrast [点検] 所要 24 分 (最長のワーカー: status bar 修正の独立レビュー 3 分)。review-001.md は APPROVED (統合確認の成功が条件)、verify は対象外 (S 級) — 根拠: — / 覆すコスト: — / 記録: —
 - 2026-12-26 android-sample-status-bar-contrast [点検] 統合確認 OK 8665b75 (4 系統の合計 7 分 30 秒 / 上限 10 分。iOS 本体 567・iOS Sample 48・Android 本体 518・Android Sample 164 件、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-26 android-sample-status-bar-contrast [起動] 蒸留担当 — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-26 android-sample-status-bar-contrast [見送り] ADR の候補: `enableEdgeToEdge()` を引数なしで呼ぶ決定は、Sample の 1 か所の戻しやすい直しで、選別基準に当たらない — 根拠: 蒸留担当の判断 / 覆すコスト: 低 / 記録: archive の exploration.md
+- 2026-12-26 android-sample-status-bar-contrast [見送り] `kasane/handbook/cross/user-docs-writing.md` の分割 (提案)。散文が約 12,500 字で、分割を検討する目安の 10,000 字を超えている (lint の注意で、違反ではない)。分けるなら「スクリーンショット」の節を独立させる — 根拠: 蒸留担当の提案 / 覆すコスト: 低 / 記録: —
+- 2026-12-26 android-sample-status-bar-contrast [点検] 蒸留 OK d1ff3b8。証跡の画像 11 件は config の `archive-media: delete` で作業ツリーから消えた (コミット 01a88b9 から取り出せる)。利用者向け Skill の追従は要らない — 根拠: — / 覆すコスト: — / 記録: archive
