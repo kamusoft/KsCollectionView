@@ -88,8 +88,8 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     private var commandScrollIgnoresCurrentTouch = false
     // 命令のスクロールを自前で進めている途中か。
     var isCommandScrolling: Bool { commandScrollLink != nil }
-    // 次の実行機会まで遅らせている、控えた位置の復元の数。
-    private var deferredAnchorRestoreCount = 0
+    // 次の実行機会まで遅らせている、位置の合わせ直しの数。
+    private var deferredPositionAdjustmentCount = 0
     // 構成を当てている途中か。途中で命令を実行すると、後に続く位置の合わせ直し (0 件の一覧での位置の維持など) が
     // 着いた位置を動かすため、命令は当て終わってから実行する。
     private var isUpdatingConfiguration = false
@@ -503,7 +503,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         let previousOffset = collectionView.contentOffset.y
         collectionView.collectionViewLayout.invalidateLayout()
         guard isShowingPagingPlaceholder, !isCommandScrolling else { return }
-        DispatchQueue.main.async { [weak self] in
+        performBeforePendingCommands { [weak self] in
             self?.keepContentOffsetWhileEmpty(previousOffset, animated: false)
         }
     }
@@ -1209,7 +1209,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         // 動けば先頭の塊を除くほぼ全項目が隣の塊へ移る差分になり、アニメーションを付けると
         // 位置の復元と重なって表示が乱れる。配列の増減が同時に届いていても、その増減だけを
         // 動かして見せる手立ては差分の側に無いため、塊の件数の変化を契機に一律で抑止する。
-        let animates = animatingDifferences && !chunkSizeChanged
+        let allowsAnimation = animatingDifferences && !chunkSizeChanged
         // 塊の件数が変わる適用では、適用の直後に UIKit が表示位置を自分で動かす。その動きの
         // 後に戻さないと、控えた位置が上書きされて表示範囲が 1 画面ぶんずれる。控えた位置が
         // 無ければ復元は空振りするだけなので、契機は塊の件数の変化だけで判定する。
@@ -1219,7 +1219,8 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         // 端を表示中にその端へ項目が入る差し替えでは、差分のアニメーションの中で表示範囲をその端へ
         // 留める。留めないと、末尾への挿入は表示範囲の下へ足されて見えない。レイアウトは差分の適用の
         // 中で更新の後の表示位置を問い合わせるので、その間だけ留める端を渡す。
-        compositionalLayout?.edgeToKeepAfterUpdate = animates
+        // 端に留める差し替えは、動いている命令より優先する。
+        let edge = allowsAnimation || isCommandScrolling
             ? edgeToKeep(
                 previous: currentIdentifiers,
                 next: identifiers,
@@ -1228,14 +1229,21 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
                 wasAtContentBottom: wasAtContentBottom
             )
             : nil
-        defer { compositionalLayout?.edgeToKeepAfterUpdate = nil }
-        // 端に留める差し替えは、動いている命令より優先する。
-        if compositionalLayout?.edgeToKeepAfterUpdate != nil {
+        if edge != nil {
             stopCommandScroll()
         }
+        // 命令で動いている間の差し替えは、差分を動かさずに当てる。動かすと、命令で新しく画面に入る行が離れた
+        // 位置から滑り込み、その間は画面が空き、行き先の行も逆向きに動く。
+        let animates = allowsAnimation && !isCommandScrolling
+        compositionalLayout?.edgeToKeepAfterUpdate = animates ? edge : nil
+        defer { compositionalLayout?.edgeToKeepAfterUpdate = nil }
+        // 命令をやめて末尾に留めるが、アニメーションを切る差し替え。差分の適用の中では位置を動かせないため、
+        // 適用の後に末尾へ合わせる。先頭に留めるときは、取り直しの結果と同じ経路で合わせる。
+        let showsBottomAfterApply = !animates && edge == .bottom
         // 取り直しの結果は差し替えと同時に先頭から表示する (core/ADR-0021)。アニメーションを切る差し替え
         // (塊の件数が変わる適用) では差分の適用の中で位置を動かせないため、適用の直後に先頭へ合わせる。
-        let showsTopAfterApply = !animates && showsTopOnReplacement(precedingPagingState: precedingPagingState)
+        let showsTopAfterApply = !animates
+            && (edge == .top || showsTopOnReplacement(precedingPagingState: precedingPagingState))
         dataSource.apply(snapshot, animatingDifferences: animates) { [weak self] in
             guard let self else { return }
             applyingSnapshotCount = max(0, applyingSnapshotCount - 1)
@@ -1250,6 +1258,9 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             if showsTopAfterApply {
                 anchorGenerationAwaitingApply = nil
                 scrollToContentTopAfterReplacement()
+            } else if showsBottomAfterApply {
+                anchorGenerationAwaitingApply = nil
+                scrollToContentBottomAfterReplacement()
             } else if let requestedGeneration = anchorGenerationAwaitingApply {
                 anchorGenerationAwaitingApply = nil
                 restoreAnchorOnNextRunLoop(generation: requestedGeneration)
@@ -1332,6 +1343,16 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             CGPoint(x: collectionView.contentOffset.x, y: -collectionView.adjustedContentInset.top),
             animated: false
         )
+    }
+
+    // 差分の適用の後に表示範囲をコンテンツの末尾へ合わせる。塊の件数が変わる適用の後は UIKit が表示位置を
+    // 動かすため、次の実行機会にもう一度合わせる。
+    private func scrollToContentBottomAfterReplacement() {
+        settle(at: .contentBottom)
+        performBeforePendingCommands { [weak self] in
+            guard let self, !collectionView.isDragging else { return }
+            settle(at: .contentBottom)
+        }
     }
 
     // 塊の件数が現在の列数と合わなくなっていたら、次の実行機会に組み直しを予約する。
@@ -1749,27 +1770,33 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         restoreAnchorOnNextRunLoop(generation: anchorGeneration)
     }
 
-    // 控えた位置の復元を次の実行機会まで遅らせる。UIKit がこの後に表示位置を動かすため、保留中の命令も
-    // 復元の後に実行し、動いている命令の着地もそれまで待たせる。
+    // 控えた位置の復元を次の実行機会まで遅らせる。
     private func restoreAnchorOnNextRunLoop(generation: Int) {
-        deferredAnchorRestoreCount += 1
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            deferredAnchorRestoreCount -= 1
+        performBeforePendingCommands { [weak self] in
             // 控えが差し替わっていたら、ここで求めた復元ではない。遅らせている間に利用者がスクロールを
             // 始めていた場合も、控えが捨てられて番号が合わなくなる。
-            if anchorGeneration == generation {
-                collectionView.layoutIfNeeded()
-                restorePendingAnchor()
-            }
+            guard let self, anchorGeneration == generation else { return }
+            collectionView.layoutIfNeeded()
+            restorePendingAnchor()
+        }
+    }
+
+    // 位置の合わせ直しを次の実行機会まで遅らせる。命令が着いた位置を後から動かさないよう、保留中の命令は
+    // 合わせ直した後に実行し、動いている命令の着地もそれまで待たせる。
+    private func performBeforePendingCommands(_ adjustPosition: @escaping @MainActor () -> Void) {
+        deferredPositionAdjustmentCount += 1
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            deferredPositionAdjustmentCount -= 1
+            adjustPosition()
             flushPendingCommands()
         }
     }
 
-    // 塊の組み直しか、遅らせた位置の復元を待っているか。この間は並びか表示位置がこの後に動くため、
+    // 塊の組み直しか、遅らせた位置の合わせ直しを待っているか。この間は並びか表示位置がこの後に動くため、
     // 命令を実行せず、動いている命令も着地させない。
     private var isAwaitingReflow: Bool {
-        isChunkRebuildScheduled || anchorGenerationAwaitingApply != nil || deferredAnchorRestoreCount > 0
+        isChunkRebuildScheduled || anchorGenerationAwaitingApply != nil || deferredPositionAdjustmentCount > 0
     }
 
     // 差分適用を伴わない更新でも位置を保つため、レイアウトを確定させてから復元する。
@@ -2836,6 +2863,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // 先頭に合わせる。
     private func targetOffset(for destination: KsCommandScrollDestination) -> CGFloat? {
         let insets = collectionView.adjustedContentInset
+        if case .contentBottom = destination { return clampedVerticalOffset(.greatestFiniteMagnitude) }
         guard let identifier = destination.itemIdentifier else { return -insets.top }
         guard
             let indexPath = dataSource.indexPath(for: identifier),
@@ -2853,7 +2881,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             offset = frame.midY - (innerTop + innerBottom) / 2
         case .item(_, position: .end) where fitsInside, .lastItem:
             offset = frame.maxY - innerBottom
-        case .item, .contentTop:
+        case .item, .contentTop, .contentBottom:
             // 項目のグループの見出しが上端に固定されるなら、見出しと上の余白のうち、より下まで届く方の下に置く。
             let headerHeight = pinnedGroupHeaderHeight(forSection: indexPath.section)
             let headerBottom = headerHeight > 0 ? insets.top + pinnedGroupHeaderTopInset + headerHeight : 0

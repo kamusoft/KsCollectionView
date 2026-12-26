@@ -168,6 +168,36 @@ final class KsScrollCommandTests: XCTestCase {
         }
     }
 
+    func test動いている間に届いた更新で行が離れた位置から滑り込まない() async {
+        let changes: [(String, ([Row]) -> [Row])] = [
+            ("前への追加", { Self.makeRows(20, from: 1_000) + $0 }),
+            ("末尾への追加", { $0 + Self.makeRows(20, from: 1_000) }),
+            ("行の高さ", { $0.map { Row(id: $0.id, height: $0.height + 35, group: $0.group) } }),
+        ]
+        for (label, change) in changes {
+            // 動き始めと、動きの速い頃に届ける。行き先は推定の高さで求めるため、実際に着く位置より遠いことがある。
+            for progress in [CGFloat(0.1), 0.5] {
+                let rows = Self.makeRows(300)
+                let (controller, scroll, window) = await show(Settings(), rows: rows)
+                defer { window.isHidden = true }
+                let distance = expectedOffset(.item(150, .center), Settings(), controller)
+                scroll.scrollTo(id: 150, position: .center)
+                await Support.waitUntil("途中の位置", value: { controller.collectionView.contentOffset.y }) {
+                    $0 > distance * progress
+                }
+                XCTAssertTrue(controller.isCommandScrolling, "更新の前に着いています (\(label)・\(progress))")
+
+                let recorder = KsScrollMotionRecorder(controller.collectionView)
+                controller.update(configuration: makeConfiguration(Settings(), change(rows), scroll))
+                await waitUntilLanded(controller)
+                await Support.yield(for: .milliseconds(100))
+                recorder.stop()
+                XCTAssertLessThan(recorder.largestDisplacement, 1, "行が離れた位置から動いています (\(label)・\(progress))")
+                assertLanded(.item(150, .center), Settings(), controller, "\(label)・\(progress)")
+            }
+        }
+    }
+
     func test動いている間に安全領域が変わっても固定の見出しのすぐ下に着く() async {
         let settings = Settings(pinsGroups: true)
         let (controller, scroll, window) = await show(settings)
@@ -215,6 +245,26 @@ final class KsScrollCommandTests: XCTestCase {
             await Support.settleLayout(controller)
             let bottom = Support.bottomOffset(in: controller)
             XCTAssertEqual(controller.collectionView.contentOffset.y, bottom, accuracy: 1, "\(String(describing: paging))")
+        }
+    }
+
+    func test塊の件数が変わる更新でも端に留める差し替えは動いている命令より優先される() async {
+        let layout = { (count: Int) in KsCollectionLayout.grid(columns: .fixed(count), rowSpacing: Self.rowSpacing) }
+        let rows = Self.makeRows(1_300, height: 80)
+        let added = Self.makeRows(6, from: 5_000, height: 80)
+        for atEnd in [true, false] {
+            let (controller, scroll, window) = await show(Settings(layout: layout(2)), rows: rows)
+            defer { window.isHidden = true }
+            await run(atEnd ? .end : .start, animated: false, scroll, controller)
+            if atEnd { scroll.scrollToEnd() } else { scroll.scrollToStart() }
+            await Support.waitUntil("命令の開始", value: { controller.isCommandScrolling }) { $0 }
+
+            let next = atEnd ? rows + added : added + rows
+            controller.update(configuration: makeConfiguration(Settings(layout: layout(3)), next, scroll))
+            XCTAssertFalse(controller.isCommandScrolling)
+            await Support.settleLayout(controller)
+            let edge = atEnd ? Support.bottomOffset(in: controller) : 0
+            XCTAssertEqual(controller.collectionView.contentOffset.y, edge, accuracy: 1, atEnd ? "末尾" : "先頭")
         }
     }
 
@@ -364,6 +414,22 @@ final class KsScrollCommandTests: XCTestCase {
         await waitUntilProcessed(count + 1, controller)
         await Support.settleLayout(controller)
         XCTAssertEqual(controller.collectionView.contentOffset.y, 0, accuracy: 0.5)
+    }
+
+    func test0件の一覧で大きさの変化と同時の先頭への命令は前の位置へ戻されない() async {
+        let settings = Settings(headerHeight: 1_200, paging: .refreshing)
+        for animated in [false, true] {
+            let (controller, scroll, window) = await show(settings, rows: [])
+            defer { window.isHidden = true }
+            Support.scroll(controller, to: 200)
+            let count = controller.processedCommandCount
+            resize(window, controller, to: CGSize(width: 390, height: 600))
+            scroll.scrollToStart(animated: animated)
+            await waitUntilProcessed(count + 1, controller)
+            await waitUntilLanded(controller)
+            await Support.settleLayout(controller)
+            XCTAssertEqual(controller.collectionView.contentOffset.y, 0, accuracy: 0.5, "動き \(animated)")
+        }
     }
 
     // MARK: - 取りやめ

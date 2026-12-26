@@ -11,6 +11,9 @@ final class KsScrollMotionRecorder {
     // 通った表示位置。遠くへ送る間は 1 フレームで画面の項目がすべて入れ替わって動きを測れないため、途中の位置を
     // 経たことはこちらで確かめる。
     private(set) var positions: Set<CGFloat> = []
+    // 見えているセルの、画面に描かれている位置と置き場の差のうち、いちばん大きいもの。セルが離れた位置から
+    // 滑り込む間は大きくなる。
+    private(set) var largestDisplacement: CGFloat = 0
     private let collectionView: UICollectionView
     private var link: CADisplayLink?
     private var previous: [Int: CGFloat] = [:]
@@ -37,6 +40,11 @@ final class KsScrollMotionRecorder {
     private func record() {
         let bounds = collectionView.bounds
         positions.insert(bounds.minY)
+        // 載ったばかりのセルの描かれている位置はまだ届いていないため、動きの付いたセルだけを見る。
+        for cell in collectionView.visibleCells where cell.layer.animationKeys()?.isEmpty == false {
+            guard let presented = cell.layer.presentation() else { continue }
+            largestDisplacement = max(largestDisplacement, abs(presented.frame.minY - cell.frame.minY))
+        }
         var current: [Int: CGFloat] = [:]
         for indexPath in collectionView.indexPathsForVisibleItems {
             guard
