@@ -6,6 +6,10 @@ context: |
   本プロジェクトは UI コントロールライブラリであり、公開 API の契約と利用コード例は製品知識として価値を持つため、concepts の記述対象とする。
   内部実装フローや単なるファイル一覧は、コードから再導出できる情報として concepts へ記載しない。
 
+# 概念ドキュメントの層 (kasane/concepts/) を持つか。on: 持つ。off: 持たない (コードに無い事実とデザインの原則は handbook に置く)
+# off に書き換えて ksn-update を回すと、残っている concepts を handbook へ移せる — ksn-core SKILL.md「concepts の切り替え」
+concepts: on
+
 # ドメイン軸 (core + platform。cross は予約ドメイン)
 domains:
   core: "全 platform が共有する契約 (core-model / cells / styling / 共通 architecture)"
@@ -76,11 +80,9 @@ orchestrator:
   max-review-cycles: 3
   parallel: false
 
-sweep:
-  max-changes: 6                 # ksn-sweep が 1 回の実行で処理する change の上限
-
 autopilot:
   lanes: 2                       # ksn-autopilot が同時に走らせるフェーズ担当の数の既定 (委任状の並列数で上書き)
+  backlog-items: 6               # 起票消化で名指しが無いときに対象にする起票の件数の上限 (起動の言葉の件数で上書き)
 
 ui:
   mock-variants: 2
