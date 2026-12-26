@@ -64,3 +64,4 @@
 - 2026-12-26 ios-invalid-input-handling-gaps [点検] 蒸留 OK a807928 (concepts 2 枚を更新、ADR なし) — 根拠: — / 覆すコスト: — / 記録: archive
 - 2026-12-26 ios-invalid-input-handling-gaps [見送り] ADR の候補: 置き換える値・無限大の最小の幅・1 ポイントの下限・警告の窓口の決定は、core/ADR-0011 の範囲の細部で、選別基準に当たらない — 根拠: 蒸留担当の判断 / 覆すコスト: 低 / 記録: archive の exploration.md
 - 2026-12-26 ios-invalid-input-handling-gaps [見送り] Android の `Dp.Unspecified` の件を直すときは、concepts の `core/styling/collection-layout.md` の「不正な layout 値の扱い」の表と、その下の Android の段落も直す — 根拠: 蒸留担当の申し送り / 覆すコスト: 低 / 記録: この行
+- 2026-12-26 no-item-placeholder-overlaps-tall-header [決定] 完了報告 (先頭 072e2df、review-003 は APPROVED) の最後のコミットは、レビューの後に Android の本体 (`KsPositionKeeper.kt`) を直していて、再レビューを通っていない。取り込む前に、その差分だけの独立レビューを 1 回通す — 根拠: 独立レビューを省かない (ksn-autopilot の決まり) / 覆すコスト: 低 / 記録: 項目のブランチの review-004.md
