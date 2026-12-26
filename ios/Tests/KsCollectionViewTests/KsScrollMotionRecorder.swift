@@ -17,15 +17,20 @@ final class KsScrollMotionRecorder {
     // 記録したフレームの数。
     private(set) var frameCount = 0
     private let collectionView: UICollectionView
+    // 命令の向き。下へ送るなら 1、上へ送るなら -1。渡さなければ、記録した動きの合計から決める。
+    private let direction: CGFloat?
     private var link: CADisplayLink?
-    private var previous: [Int: CGFloat] = [:]
+    private var previous: [KsItemIdentifier: CGFloat] = [:]
 
-    init(_ collectionView: UICollectionView) {
+    // 作った時点の見え方から記録を始める。更新の前に作れば、更新の瞬間の動きも数える。
+    init(_ collectionView: UICollectionView, direction: CGFloat? = nil) {
         self.collectionView = collectionView
+        self.direction = direction
         let target = KsDisplayLinkTarget { [weak self] _ in self?.record() }
         let link = CADisplayLink(target: target, selector: #selector(KsDisplayLinkTarget.frame(_:)))
         link.add(to: .main, forMode: .common)
         self.link = link
+        record()
     }
 
     func stop() {
@@ -33,13 +38,17 @@ final class KsScrollMotionRecorder {
         link = nil
     }
 
-    // 全体の動きと逆へ動いたフレームの、いちばん大きい動き。
+    // 命令の向きと逆へ動いたフレームの、いちばん大きい動き。
     var largestReverseMovement: CGFloat {
-        let forward: CGFloat = movements.reduce(0, +) < 0 ? -1 : 1
+        // 下へ送ると、項目は画面の上で上へ動く。
+        let forward: CGFloat = direction.map { -$0 } ?? (movements.reduce(0, +) < 0 ? -1 : 1)
         return movements.map { -$0 * forward }.max().map { max(0, $0) } ?? 0
     }
 
-    private func record() {
+    // 画面に出る位置を見るため、レイアウトを済ませてから記録する。表示位置を変えた直後は、新しく見える行の高さが
+    // まだ推定で、レイアウトで行がもう一度動く。
+    func record() {
+        collectionView.layoutIfNeeded()
         frameCount += 1
         let bounds = collectionView.bounds
         positions.insert(bounds.minY)
@@ -48,16 +57,18 @@ final class KsScrollMotionRecorder {
             guard let presented = cell.layer.presentation() else { continue }
             largestDisplacement = max(largestDisplacement, abs(presented.frame.minY - cell.frame.minY))
         }
-        var current: [Int: CGFloat] = [:]
+        // 項目は識別子で見分ける。配列の番号では、前への追加や削除の前後で別の項目と比べてしまう。
+        let dataSource = collectionView.dataSource as? UICollectionViewDiffableDataSource<KsSectionID, KsItemIdentifier>
+        var current: [KsItemIdentifier: CGFloat] = [:]
         for indexPath in collectionView.indexPathsForVisibleItems {
             guard
                 let cell = collectionView.cellForItem(at: indexPath),
                 cell.frame.intersects(bounds),
-                let offset = ksItemOffset(for: indexPath, in: collectionView)
+                let identifier = dataSource?.itemIdentifier(for: indexPath)
             else {
                 continue
             }
-            current[offset] = cell.frame.minY - bounds.minY
+            current[identifier] = cell.frame.minY - bounds.minY
         }
         let shared = current.keys.filter { previous[$0] != nil }
         let nearest = shared.min { abs(current[$0]! - bounds.height / 2) < abs(current[$1]! - bounds.height / 2) }

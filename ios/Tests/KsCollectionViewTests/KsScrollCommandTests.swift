@@ -258,8 +258,9 @@ final class KsScrollCommandTests: XCTestCase {
                 frame(of: AnyHashable(observed), controller).minY - controller.collectionView.contentOffset.y
             }
             let before = screenPosition()
-            let recorder = KsScrollMotionRecorder(controller.collectionView)
+            let recorder = KsScrollMotionRecorder(controller.collectionView, direction: testCase.to > testCase.from ? 1 : -1)
             controller.update(configuration: makeConfiguration(Settings(), testCase.change(rows, visible), scroll))
+            recorder.record()
             XCTAssertEqual(screenPosition(), before, accuracy: 1, "行が飛んでいます (\(label))")
             await waitUntilLanded(controller)
             recorder.stop()
@@ -269,49 +270,68 @@ final class KsScrollCommandTests: XCTestCase {
         }
     }
 
-    func test命令の途中に余白や見出しや行の高さが変わっても見えている行は大きく飛ばず戻らない() async {
-        let plain = Settings(), pinned = Settings(pinsGroups: true)
-        let added = { (group: Int) in (0..<20).map { Row(id: 1_000 + $0, height: 40 + CGFloat($0 * 37 % 90), group: group) } }
+    func test命令の途中の更新で新しく見える行の高さが実測に変わっても見えている行は飛ばず戻らない() async {
+        struct Case {
+            let label: String
+            var from = 62
+            var to = 72
+            var remaining: CGFloat = 120
+            var settings = Settings()
+            var next = Settings()
+            // 続けて届ける差し替え。間にレイアウトを挟まない。
+            var changes: [([Row]) -> [Row]] = [{ $0 }]
+            // 見えている行の高さや間隔そのものが変わる更新では、その分だけ動く。
+            var tolerance: CGFloat = 1
+        }
+        let added = { (count: Int, group: Int) in
+            (0..<count).map { Row(id: 1_000 + $0, height: 40 + CGFloat($0 * 37 % 90), group: group) }
+        }
         let taller = { (rows: [Row]) in rows.map { Row(id: $0.id, height: $0.height + 35, group: $0.group) } }
-        let cases: [(String, Settings, Settings, ([Row]) -> [Row])] = [
-            ("余白", plain, Settings(top: 140, bottom: 10), { $0 }),
-            ("行間", plain, Settings(layout: .list(rowSpacing: 20)), { $0 }),
-            ("固定の見出しのあるグループの追加", pinned, pinned, { added(99) + $0 }),
-            ("前への追加と行の高さ", plain, plain, { added(0) + taller($0) }),
+        let pinned = Settings(pinsGroups: true)
+        let cases = [
+            Case(label: "前への追加・遠い", remaining: 600, changes: [{ added(20, 0) + $0 }]),
+            Case(label: "前への追加・近い", changes: [{ added(20, 0) + $0 }]),
+            Case(label: "前の削除", remaining: 600, changes: [{ Array($0.dropFirst(20)) }]),
+            Case(label: "続けて 2 回の追加", changes: [{ added(20, 0) + $0 }, { added(40, 0) + $0 }]),
+            Case(label: "追加の直後の削除", changes: [{ added(20, 0) + $0 }, { added(10, 0) + $0 }]),
+            Case(label: "固定の見出しのあるグループの追加", from: 152, to: 143, settings: pinned, next: pinned, changes: [{ added(20, 99) + $0 }]),
+            Case(label: "余白・下へ", next: Settings(top: 140, bottom: 10)),
+            Case(label: "余白・上へ", from: 152, to: 143, next: Settings(top: 140, bottom: 10)),
+            Case(label: "行間", next: Settings(layout: .list(rowSpacing: 20)), tolerance: 100),
+            Case(label: "前への追加と行の高さ", from: 152, to: 143, changes: [{ added(20, 0) + taller($0) }], tolerance: 100),
         ]
-        for (label, settings, next, change) in cases {
-            for (from, to) in [(62, 72), (152, 143)] {
-                let label = "\(label)・\(from) から \(to)"
-                let rows = Self.makeRows(190)
-                let (controller, scroll, window) = await show(settings, rows: rows)
-                defer { window.isHidden = true }
-                await run(.item(from, .start), animated: false, scroll, controller)
-                scroll.scrollTo(id: to)
-                await waitUntilMoving(controller)
-                await Support.waitUntil("行き先までの残り (\(label))", value: { () -> CGFloat in
-                    let target = self.expectedOffset(.item(to, .start), settings, controller)
-                    return abs(target - controller.collectionView.contentOffset.y)
-                }) { $0 < 120 }
-                XCTAssertTrue(controller.isCommandScrolling, "更新の前に着いています (\(label))")
+        for testCase in cases {
+            let (label, target) = (testCase.label, Target.item(testCase.to, .start))
+            let rows = Self.makeRows(190)
+            let (controller, scroll, window) = await show(testCase.settings, rows: rows)
+            defer { window.isHidden = true }
+            await run(.item(testCase.from, .start), animated: false, scroll, controller)
+            scroll.scrollTo(id: testCase.to)
+            await waitUntilMoving(controller)
+            await Support.waitUntil("行き先までの残り (\(label))", value: { () -> CGFloat in
+                abs(self.expectedOffset(target, testCase.settings, controller) - controller.collectionView.contentOffset.y)
+            }) { $0 < testCase.remaining }
+            XCTAssertTrue(controller.isCommandScrolling, "更新の前に着いています (\(label))")
 
-                controller.collectionView.layoutIfNeeded()
-                let visible = controller.collectionView.indexPathsForVisibleItems.sorted()
-                    .compactMap { controller.dataSource.itemIdentifier(for: $0)?.value }
-                let observed = visible[visible.count / 2]
-                func screenPosition() -> CGFloat {
-                    frame(of: observed, controller).minY - controller.collectionView.contentOffset.y
-                }
-                let before = screenPosition()
-                let recorder = KsScrollMotionRecorder(controller.collectionView)
-                controller.update(configuration: makeConfiguration(next, change(rows), scroll))
-                // 見えている行の高さや間隔そのものの変化の分は動く。
-                XCTAssertEqual(screenPosition(), before, accuracy: 100, "行が飛んでいます (\(label))")
-                await waitUntilLanded(controller)
-                recorder.stop()
-                XCTAssertLessThan(recorder.largestReverseMovement, 30, "逆向きに動いています (\(label))")
-                await Support.settleLayout(controller)
-                assertLanded(.item(to, .start), next, controller, label)
+            let recorder = KsScrollMotionRecorder(controller.collectionView, direction: testCase.to > testCase.from ? 1 : -1)
+            let visible = controller.collectionView.indexPathsForVisibleItems.sorted()
+                .compactMap { controller.dataSource.itemIdentifier(for: $0)?.value }
+            let observed = visible[visible.count / 2]
+            func screenPosition() -> CGFloat {
+                frame(of: observed, controller).minY - controller.collectionView.contentOffset.y
             }
+            let before = screenPosition()
+            for change in testCase.changes {
+                controller.update(configuration: makeConfiguration(testCase.next, change(rows), scroll))
+            }
+            recorder.record()
+            XCTAssertEqual(screenPosition(), before, accuracy: testCase.tolerance, "行が飛んでいます (\(label))")
+            await waitUntilLanded(controller)
+            recorder.record()
+            recorder.stop()
+            XCTAssertLessThan(recorder.largestReverseMovement, testCase.tolerance, "逆向きに動いています (\(label))")
+            await Support.settleLayout(controller)
+            assertLanded(target, testCase.next, controller, label)
         }
     }
 

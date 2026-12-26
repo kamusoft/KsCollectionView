@@ -1312,21 +1312,28 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         from previous: (positions: [KsItemIdentifier: CGFloat], remainingDistance: CGFloat)?
     ) {
         guard isCommandScrolling, let previous else { return }
-        collectionView.layoutIfNeeded()
-        let shifts = previous.positions
-            .compactMap { identifier, position in itemPosition(of: identifier).map { $0 - position } }
-            .sorted()
-        guard !shifts.isEmpty, let remainingDistance = commandScrollRemainingDistance() else { return }
-        // 件数が偶数なら、中央の 2 つのうち小さく動いた方。
-        let shift = [shifts[(shifts.count - 1) / 2], shifts[shifts.count / 2]].min { abs($0) < abs($1) } ?? 0
-        let remainingAfterShift = remainingDistance - shift
-        guard previous.remainingDistance * remainingAfterShift >= 0
-            || abs(remainingAfterShift) <= collectionView.bounds.height
-        else {
-            return
+        // ずらすと、新しく見える行の高さがレイアウトで推定から実測に変わり、見えている行がもう一度動くため、1 回では
+        // 足りない。見える範囲の行がすべて測られれば動かなくなる。上限は、レイアウトが落ち着かないときに繰り返しを
+        // 終えるためのもの。
+        for _ in 0..<4 {
+            collectionView.layoutIfNeeded()
+            let shifts = previous.positions
+                .compactMap { identifier, position in itemPosition(of: identifier).map { $0 - position } }
+                .sorted()
+            guard !shifts.isEmpty, let remainingDistance = commandScrollRemainingDistance() else { return }
+            // 件数が偶数なら、中央の 2 つのうち小さく動いた方。
+            let shift = [shifts[(shifts.count - 1) / 2], shifts[shifts.count / 2]].min { abs($0) < abs($1) } ?? 0
+            guard abs(shift) >= 0.5 else { return }
+            let remainingAfterShift = remainingDistance - shift
+            guard previous.remainingDistance * remainingAfterShift >= 0
+                || abs(remainingAfterShift) <= collectionView.bounds.height
+            else {
+                return
+            }
+            let offset = clampedVerticalOffset(collectionView.contentOffset.y + shift)
+            collectionView.setContentOffset(CGPoint(x: collectionView.contentOffset.x, y: offset), animated: false)
         }
-        let offset = clampedVerticalOffset(collectionView.contentOffset.y + shift)
-        collectionView.setContentOffset(CGPoint(x: collectionView.contentOffset.x, y: offset), animated: false)
+        collectionView.layoutIfNeeded()
     }
 
     // 動いている命令の、行き先までの残りの距離 (下へ正)。動いていなければ nil。
