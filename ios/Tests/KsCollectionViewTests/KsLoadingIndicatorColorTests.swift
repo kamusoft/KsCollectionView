@@ -297,7 +297,7 @@ final class KsLoadingIndicatorColorTests: XCTestCase {
         let adaptive = UIColor { $0.userInterfaceStyle == .dark ? dark : light }
         let gate = KsPagingGate()
         // 利用者と同じく SwiftUI の画面に載せる。iOS 17 では、一覧のコントローラだけを window に置くと、
-        // 外観で変わる色がダークでもライトの値で出る。
+        // SwiftUI の色から変換した「外観で変わる色」が、ダークでもライトの値で出る。
         let host = UIHostingController(rootView: KsLoadingIndicatorRefreshView(color: adaptive, gate: gate))
         let window = Support.show(host, size: Self.size)
         defer { window.isHidden = true }
@@ -393,7 +393,7 @@ final class KsLoadingIndicatorColorTests: XCTestCase {
         return controller.children.lazy.compactMap { self.collectionController(in: $0) }.first
     }
 
-    // 見えている標準の読み込み中の部品。iOS 17 では、入れ替わって消えた部品が透明なまま残ることがある。
+    // 見えている標準の読み込み中の部品。iOS 17 では、入れ替わって消えた部品が透明な親の中に残ることがある。
     private func spinner(in view: UIView?) -> UIActivityIndicatorView? {
         guard let view, !view.isHidden, view.alpha > 0 else { return nil }
         if let indicator = view as? UIActivityIndicatorView {
