@@ -62,6 +62,20 @@ internal final class KsHostingSupplementaryView: UICollectionReusableView {
         hostedView = view
     }
 
+    // 今の中身で決まる枠の高さを、中身を外さずに測る。中身を差し替えても、ホスティングビューは差し替える前の
+    // 大きさを返し続けるため、測る前に大きさの控えを捨てさせる。中身を載せていなければ nil を返す。
+    func measuredHeight() -> CGFloat? {
+        guard let hostedView else { return nil }
+        // 載せたばかりの中身は幅が決まっておらず、折り返す文を 1 行の高さで測ってしまうため、先に幅を決める。
+        if hostedView.bounds.width != bounds.width {
+            layoutIfNeeded()
+        }
+        hostedView.invalidateIntrinsicContentSize()
+        let attributes = UICollectionViewLayoutAttributes()
+        attributes.frame = CGRect(origin: .zero, size: bounds.size)
+        return preferredLayoutAttributesFitting(attributes).size.height
+    }
+
     func clear() {
         hostedView?.removeFromSuperview()
         hostedView = nil

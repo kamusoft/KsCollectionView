@@ -1,0 +1,371 @@
+#if canImport(UIKit)
+import SwiftUI
+import UIKit
+import XCTest
+@_spi(KsMeasurement) @testable import KsCollectionView
+
+/// ルートのヘッダー / フッターの中身の高さが表示中に変わったとき、枠が中身を外さずに新しい高さへ合い、
+/// 表示位置が決まりどおりに保たれることを実レイアウトの上で確かめる。
+///
+/// 表示位置の決まりは、ヘッダーが少しでも見えていれば動かさず、表示範囲の上に出ていれば見えている先頭の行を保つ。
+@MainActor
+final class KsRootSupplementaryHeightTests: XCTestCase {
+    private typealias Support = KsPagingTestSupport
+    private static let size = CGSize(width: 390, height: 800)
+    private static let rowHeight: CGFloat = 44
+
+    // MARK: - ヘッダー
+
+    func test見えているヘッダーの高さが変わると表示位置を動かさずに行を押す() async {
+        let grid = KsCollectionLayout.grid(columns: .fixed(2))
+        let cases: [(layout: KsCollectionLayout, from: CGFloat, to: CGFloat, offset: CGFloat)] = [
+            (.list, 40, 140, 0), (.list, 40, 140, 20), (.list, 140, 40, 0), (.list, 140, 40, 20),
+            (.list, 40, 0, 0), (.list, 0, 40, 0), (grid, 40, 140, 20),
+        ]
+        for (layout, from, to, offset) in cases {
+            let label = "\(layout.kind) \(from) → \(to) / 表示位置 \(offset)"
+            let controller = makeController(header: from, layout: layout)
+            let window = Support.show(controller, size: Self.size)
+            defer { window.isHidden = true }
+            await Support.waitForItems(50, in: controller)
+            Support.scroll(controller, to: offset)
+            await Support.settleLayout(controller)
+
+            controller.update(configuration: makeConfiguration(header: to, layout: layout))
+            await Support.settleLayout(controller)
+            XCTAssertEqual(headerFrame(in: controller)?.height ?? -1, to, accuracy: 0.5, "枠が中身の高さに合っていません (\(label))")
+            XCTAssertEqual(controller.collectionView.contentOffset.y, offset, accuracy: 0.5, "表示位置が動いています (\(label))")
+            XCTAssertEqual(Support.itemFrame(offset: 0, in: controller)?.minY ?? -1, to, accuracy: 0.5, "行がヘッダーの下にありません (\(label))")
+        }
+    }
+
+    func test折り返して伸びた文がすべて入る高さになる() async {
+        let long = String(repeating: "ログインの期限が切れました。もう一度ログインしてください。", count: 6)
+        // 上の内側余白が同時に変わる更新では中身が作り直される。その場合も折り返した後の高さになること。
+        for top in [CGFloat(0), 20] {
+            let controller = KsCollectionViewController(configuration: makeConfiguration(header: { Text("短い文") }))
+            let window = Support.show(controller, size: Self.size)
+            defer { window.isHidden = true }
+            await Support.waitForItems(50, in: controller)
+            await Support.settleLayout(controller)
+            let before = headerFrame(in: controller)?.height ?? -1
+
+            controller.update(configuration: makeConfiguration(top: top, header: { Text(long) }))
+            await Support.settleLayout(controller)
+            // 同じ文を最初から表示した一覧の高さを正とする。
+            let reference = KsCollectionViewController(configuration: makeConfiguration(top: top, header: { Text(long) }))
+            let referenceWindow = Support.show(reference, size: Self.size)
+            defer { referenceWindow.isHidden = true }
+            await Support.waitForItems(50, in: reference)
+            await Support.settleLayout(reference)
+            let expected = headerFrame(in: reference)?.height ?? -1
+            XCTAssertGreaterThan(expected, before + top + 20, "折り返す文になっていません (余白 \(top))")
+            XCTAssertEqual(headerFrame(in: controller)?.height ?? -1, expected, accuracy: 0.5, "余白 \(top)")
+        }
+    }
+
+    func test画面の外のヘッダーの高さが変わっても見えている先頭の行を保つ() async {
+        let controller = makeController(header: 40)
+        let window = Support.show(controller, size: Self.size)
+        defer { window.isHidden = true }
+        await Support.waitForItems(50, in: controller)
+        Support.scroll(controller, to: 400)
+        await Support.settleLayout(controller)
+        let before = rowPositionOnScreen(9, in: controller)
+
+        controller.update(configuration: makeConfiguration(header: 140))
+        await Support.settleLayout(controller)
+        XCTAssertEqual(rowPositionOnScreen(9, in: controller), before, accuracy: 0.5, "見えている行が動いています")
+
+        // 先頭へ戻ると、新しい高さで測られている。
+        Support.scroll(controller, to: 0)
+        await Support.settleLayout(controller)
+        XCTAssertEqual(headerFrame(in: controller)?.height ?? -1, 140, accuracy: 0.5)
+        XCTAssertEqual(Support.itemFrame(offset: 0, in: controller)?.minY ?? -1, 140, accuracy: 0.5)
+    }
+
+    func test表示範囲を出たばかりでビューが残るヘッダーでも見えている先頭の行を保つ() async {
+        for (from, to) in [(40.0, 140.0), (140, 40)] {
+            let controller = makeController(header: from)
+            let window = Support.show(controller, size: Self.size)
+            defer { window.isHidden = true }
+            await Support.waitForItems(50, in: controller)
+            await Support.settleLayout(controller)
+            // レイアウトを確定させずに送ると、ヘッダーは表示範囲の外でもビューが残っている。
+            controller.collectionView.contentOffset.y = 400
+            XCTAssertFalse(controller.collectionView.visibleSupplementaryViews(ofKind: KsSupplementaryKind.rootHeader).isEmpty)
+            let before = rowPositionOnScreen(9, in: controller)
+
+            controller.update(configuration: makeConfiguration(header: to))
+            await Support.settleLayout(controller)
+            XCTAssertEqual(rowPositionOnScreen(9, in: controller), before, accuracy: 0.5, "見えている行が動いています (\(from) → \(to))")
+
+            Support.scroll(controller, to: 0)
+            await Support.settleLayout(controller)
+            XCTAssertEqual(headerFrame(in: controller)?.height ?? -1, to, accuracy: 0.5, "\(from) → \(to)")
+        }
+    }
+
+    func test項目が無い一覧でもヘッダーの枠が測り直される() async {
+        let controller = makeController(header: 40, count: 0)
+        let window = Support.show(controller, size: Self.size)
+        defer { window.isHidden = true }
+        await Support.settleLayout(controller)
+
+        controller.update(configuration: makeConfiguration(header: 200, count: 0))
+        await Support.settleLayout(controller)
+        XCTAssertEqual(headerFrame(in: controller)?.height ?? -1, 200, accuracy: 0.5)
+    }
+
+    func test項目の差し替えと同時にヘッダーの高さが変わっても両方が反映される() async {
+        let controller = makeController(header: 40, count: 20)
+        let window = Support.show(controller, size: Self.size)
+        defer { window.isHidden = true }
+        await Support.waitForItems(20, in: controller)
+        await Support.settleLayout(controller)
+
+        controller.update(configuration: makeConfiguration(header: 140, count: 24))
+        await Support.waitForItems(24, in: controller)
+        await Support.settleLayout(controller)
+        XCTAssertEqual(headerFrame(in: controller)?.height ?? -1, 140, accuracy: 0.5)
+        XCTAssertEqual(Support.itemFrame(offset: 0, in: controller)?.minY ?? -1, 140, accuracy: 0.5)
+        XCTAssertEqual(controller.collectionView.contentSize.height, 140 + 24 * Self.rowHeight, accuracy: 0.5)
+    }
+
+    func testヘッダーが縮んで内容が短くなると表示位置が新しい末尾に収まる() async {
+        // 12 行 (528pt) + ヘッダー 400pt は表示範囲 (800pt) より長く、ヘッダーが 40pt になると短くなる。
+        let controller = makeController(header: 400, count: 12)
+        let window = Support.show(controller, size: Self.size)
+        defer { window.isHidden = true }
+        await Support.waitForItems(12, in: controller)
+        await Support.scrollToBottom(controller)
+        XCTAssertGreaterThan(controller.collectionView.contentOffset.y, 100)
+
+        controller.update(configuration: makeConfiguration(header: 40, count: 12))
+        await Support.settleLayout(controller)
+        XCTAssertEqual(controller.collectionView.contentOffset.y, 0, accuracy: 0.5, "内容の末尾の下に空白が残っています")
+    }
+
+    // MARK: - フッター
+
+    func test末尾を表示したままフッターの高さが変わると枠が測り直される() async {
+        for paging in [false, true] {
+            let controller = KsCollectionViewController(configuration: makeConfiguration(footer: 30, paging: paging))
+            let window = Support.show(controller, size: Self.size)
+            defer { window.isHidden = true }
+            await Support.waitForItems(50, in: controller)
+            await Support.scrollToBottom(controller)
+            let bottom = controller.collectionView.contentOffset.y
+
+            controller.update(configuration: makeConfiguration(footer: 130, paging: paging))
+            await Support.settleLayout(controller)
+            XCTAssertEqual(Support.rootFooterFrame(in: controller)?.height ?? -1, 130, accuracy: 0.5, "枠が伸びていません (ページング \(paging))")
+            XCTAssertEqual(controller.collectionView.contentOffset.y, bottom, accuracy: 0.5, "表示位置が動いています (ページング \(paging))")
+
+            await Support.scrollToBottom(controller)
+            controller.update(configuration: makeConfiguration(footer: 30, paging: paging))
+            await Support.settleLayout(controller)
+            XCTAssertEqual(Support.rootFooterFrame(in: controller)?.height ?? -1, 30, accuracy: 0.5, "枠が縮んでいません (ページング \(paging))")
+            XCTAssertEqual(controller.collectionView.contentOffset.y, bottom, accuracy: 0.5, "新しい末尾に収まっていません (ページング \(paging))")
+        }
+    }
+
+    // MARK: - 中身の保持と測り直しの条件
+
+    func test測り直しても中身のビューを外さず内側の状態を保つ() async {
+        let model = KsHeightModel()
+        func configuration(_ height: CGFloat) -> KsCollectionConfiguration<KsPagingRow> {
+            makeConfiguration(header: { KsCountingHeader(model: model, height: height) })
+        }
+        let controller = KsCollectionViewController(configuration: configuration(40))
+        let window = Support.show(controller, size: Self.size)
+        defer { window.isHidden = true }
+        await Support.waitForItems(50, in: controller)
+        await Support.settleLayout(controller)
+        let hosted = headerView(in: controller)?.hostedContentView
+        XCTAssertNotNil(hosted)
+        XCTAssertEqual(model.appearCount, 1)
+
+        controller.update(configuration: configuration(140))
+        await Support.settleLayout(controller)
+        XCTAssertEqual(headerFrame(in: controller)?.height ?? -1, 140, accuracy: 0.5)
+        XCTAssertTrue(headerView(in: controller)?.hostedContentView === hosted, "中身のビューが作り直されています")
+        XCTAssertEqual(model.appearCount, 1, "中身が外れて表示し直されています")
+    }
+
+    func test一覧の更新が届かない内側の変化でも枠が測り直される() async {
+        for usesFooter in [false, true] {
+            let model = KsHeightModel()
+            let content = { KsObservedHeightView(model: model) }
+            let controller = KsCollectionViewController(
+                configuration: usesFooter ? makeConfiguration(footer: content) : makeConfiguration(header: content)
+            )
+            let window = Support.show(controller, size: Self.size)
+            defer { window.isHidden = true }
+            await Support.waitForItems(50, in: controller)
+            await Support.settleLayout(controller)
+            if usesFooter {
+                await Support.scrollToBottom(controller)
+            }
+
+            for height in [140.0, 60, 300] {
+                model.height = height
+                await Support.waitUntil(
+                    "内側の変化への追従 (フッター \(usesFooter))",
+                    value: { (usesFooter ? Support.rootFooterFrame(in: controller) : self.headerFrame(in: controller))?.height ?? -1 }
+                ) {
+                    abs($0 - height) < 0.5
+                }
+            }
+        }
+    }
+
+    func test高さが変わらない更新では測り直さない() async {
+        let controller = makeController(header: 40)
+        let window = Support.show(controller, size: Self.size)
+        defer { window.isHidden = true }
+        await Support.waitForItems(50, in: controller)
+        await Support.settleLayout(controller)
+        XCTAssertEqual(controller.rootSupplementaryRemeasureCount, 0)
+
+        for _ in 0..<3 {
+            controller.update(configuration: makeConfiguration(header: 40))
+        }
+        await Support.settleLayout(controller)
+        XCTAssertEqual(controller.rootSupplementaryRemeasureCount, 0, "高さが変わらないのに測り直しています")
+
+        controller.update(configuration: makeConfiguration(header: 80))
+        await Support.settleLayout(controller)
+        XCTAssertEqual(controller.rootSupplementaryRemeasureCount, 1, "1 回の変化で測り直す回数が 1 回ではありません")
+    }
+
+    func test2つ以上のViewを並べた中身は包まずに渡したときと同じ高さになる() async {
+        // 中身を包む View が、2 つ以上の View の並びと間隔を変えないこと。
+        let controller = KsCollectionViewController(configuration: makeConfiguration(header: { Self.twoViews }))
+        let window = Support.show(controller, size: Self.size)
+        defer { window.isHidden = true }
+        await Support.waitForItems(50, in: controller)
+        await Support.settleLayout(controller)
+        let plain = UIHostingConfiguration { AnyView(Self.twoViews) }.margins(.all, 0).makeContentView()
+        let expected = plain.systemLayoutSizeFitting(
+            CGSize(width: Self.size.width, height: 0),
+            withHorizontalFittingPriority: .required,
+            verticalFittingPriority: .fittingSizeLevel
+        ).height
+        XCTAssertGreaterThan(expected, 60)
+        XCTAssertEqual(headerFrame(in: controller)?.height ?? -1, expected, accuracy: 0.5)
+    }
+
+    // MARK: - 部品
+
+    @ViewBuilder
+    private static var twoViews: some View {
+        Text("1 つめ").frame(height: 30)
+        Text("2 つめ").frame(height: 30)
+    }
+
+    private func headerFrame(in controller: KsCollectionViewController<KsPagingRow>) -> CGRect? {
+        controller.collectionView.collectionViewLayout.layoutAttributesForSupplementaryView(
+            ofKind: KsSupplementaryKind.rootHeader,
+            at: IndexPath(index: 0)
+        )?.frame
+    }
+
+    private func headerView(in controller: KsCollectionViewController<KsPagingRow>) -> KsHostingSupplementaryView? {
+        controller.collectionView.visibleSupplementaryViews(ofKind: KsSupplementaryKind.rootHeader)
+            .compactMap { $0 as? KsHostingSupplementaryView }
+            .first
+    }
+
+    // 行の上端の、表示範囲の上端からの距離。
+    private func rowPositionOnScreen(_ row: Int, in controller: KsCollectionViewController<KsPagingRow>) -> CGFloat {
+        (Support.itemFrame(offset: row, in: controller)?.minY ?? -1) - controller.collectionView.contentOffset.y
+    }
+
+    private func makeController(
+        header: CGFloat,
+        layout: KsCollectionLayout = .list,
+        count: Int = 50
+    ) -> KsCollectionViewController<KsPagingRow> {
+        KsCollectionViewController(configuration: makeConfiguration(header: header, layout: layout, count: count))
+    }
+
+    private func makeConfiguration(
+        header: CGFloat,
+        layout: KsCollectionLayout = .list,
+        count: Int = 50
+    ) -> KsCollectionConfiguration<KsPagingRow> {
+        makeConfiguration(layout: layout, count: count, header: { KsPagingFixedView(text: "ヘッダー", height: header) })
+    }
+
+    private func makeConfiguration<Header: View>(
+        layout: KsCollectionLayout = .list,
+        count: Int = 50,
+        top: CGFloat = 0,
+        @ViewBuilder header: @escaping () -> Header
+    ) -> KsCollectionConfiguration<KsPagingRow> {
+        withoutSeparators(makeView(layout: layout, count: count, top: top).header(header))
+    }
+
+    private func makeConfiguration(footer: CGFloat, paging: Bool) -> KsCollectionConfiguration<KsPagingRow> {
+        var view = makeView(layout: .list, count: 50).footer { KsPagingFixedView(text: "フッター", height: footer) }
+        if paging {
+            // 終端にして次ページ要求と表示を出さない (枠だけを置く)。
+            view = view.paging(.endReached) {}
+        }
+        return withoutSeparators(view)
+    }
+
+    private func makeConfiguration<Footer: View>(
+        @ViewBuilder footer: @escaping () -> Footer
+    ) -> KsCollectionConfiguration<KsPagingRow> {
+        withoutSeparators(makeView(layout: .list, count: 50).footer(footer))
+    }
+
+    private func makeView(
+        layout: KsCollectionLayout,
+        count: Int,
+        top: CGFloat = 0
+    ) -> KsCollectionView<KsPagingRow> {
+        KsCollectionView(
+            (0..<count).map { KsPagingRow(id: $0) },
+            layout: layout,
+            contentPadding: EdgeInsets(top: top, leading: 0, bottom: 0, trailing: 0)
+        ) { row in
+            KsPagingFixedView(text: "\(row.id)", height: Self.rowHeight)
+        }
+    }
+
+    private func withoutSeparators(_ view: KsCollectionView<KsPagingRow>) -> KsCollectionConfiguration<KsPagingRow> {
+        var configuration = view.configuration
+        configuration.showsSeparators = false
+        return configuration
+    }
+}
+
+// 一覧の更新を通さずに中身の高さを変えるためのモデル。
+@MainActor
+private final class KsHeightModel: ObservableObject {
+    @Published var height: CGFloat = 40
+    var appearCount = 0
+}
+
+private struct KsObservedHeightView: View {
+    @ObservedObject var model: KsHeightModel
+
+    var body: some View {
+        KsPagingFixedView(text: "内側", height: model.height)
+    }
+}
+
+// 表示し直された回数を数える中身。
+private struct KsCountingHeader: View {
+    let model: KsHeightModel
+    let height: CGFloat
+
+    var body: some View {
+        KsPagingFixedView(text: "数える", height: height)
+            .onAppear { model.appearCount += 1 }
+    }
+}
+#endif

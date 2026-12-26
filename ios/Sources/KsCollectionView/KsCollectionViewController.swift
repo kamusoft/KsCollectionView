@@ -6,6 +6,9 @@ import os
 // 控えたオフセットのままだとアンカー全体が表示範囲の外へ出てしまうため、この分だけは必ず残す。
 private let ksMinimumVisibleAnchorLength: CGFloat = 4
 
+// ルートのヘッダー / フッターの中身の高さが、枠の高さと違うとみなす最小の差。画素への丸めの差では測り直さない。
+private let ksMinimumRootSupplementaryHeightDifference: CGFloat = 0.5
+
 #if DEBUG
 // 生存しているセルだけを数えるための弱参照の入れ物。
 private struct KsWeakCell {
@@ -112,6 +115,9 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // 見えているルートのヘッダー / フッターの中身を作り直した回数 (内側余白の変化と、最後の項目の後ろの
     // ページングの表示の切り替わり)。余白が変わらない更新で作り直さないことを、この値が動かないことで観測できる。
     private(set) var rootSupplementaryRebuildCount = 0
+    // 中身の高さの変化に合わせて、ルートのヘッダー / フッターの枠を測り直させた回数。高さが変わらない更新で
+    // 測り直さないことを、この値が動かないことで観測できる。
+    private(set) var rootSupplementaryRemeasureCount = 0
     // 引っ張って取り直しの処理を呼んだ回数。
     private(set) var pullRefreshCount = 0
     // 引っ張って始めた今回の取り直しの間に、差し替えと同時に先頭を表示したか。表示していなければ、取り直しを
@@ -351,6 +357,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             rebuildVisibleRootSupplementaryViews(ofKinds: [KsSupplementaryKind.rootHeader, KsSupplementaryKind.rootFooter])
         }
         invalidatePagingFooterIfNeeded()
+        remeasureVisibleRootSupplementaryViewsIfNeeded()
         updatePagingPlaceholder()
         updatePagingIndicator()
         endPullRefreshIfFinished()
@@ -790,7 +797,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         }
         let padding = configuration.contentPadding
         view.configure(
-            using: UIHostingConfiguration { content }
+            using: UIHostingConfiguration { rootSupplementaryContent(content) }
                 .margins(.all, EdgeInsets(top: padding.top, leading: padding.leading, bottom: 0, trailing: padding.trailing))
         )
     }
@@ -808,9 +815,17 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         }
         let padding = configuration.contentPadding
         view.configure(
-            using: UIHostingConfiguration { content }
+            using: UIHostingConfiguration { rootSupplementaryContent(content) }
                 .margins(.all, EdgeInsets(top: 0, leading: padding.leading, bottom: padding.bottom, trailing: padding.trailing))
         )
+    }
+
+    // ルートのヘッダー / フッターの中身。中身の内側の状態だけで高さが変わったときも、枠を測り直させる。
+    private func rootSupplementaryContent(_ content: some View) -> some View {
+        KsRootSupplementaryPlacement { [weak self] in
+            self?.remeasureVisibleRootSupplementaryViewsIfNeeded()
+        }
+        .callAsFunction { content }
     }
 
     // グループの見出しに、そのグループのグループの値と項目で内容を設定する。塊に割れたグループでは、
@@ -843,6 +858,57 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         collectionView.visibleSupplementaryViews(
             ofKind: KsSupplementaryKind.rootFooter
         ).compactMap { $0 as? KsHostingSupplementaryView }.forEach(configureFooter)
+    }
+
+    // 見えているルートのヘッダー / フッターの中身の高さが枠と違っていたら、枠を中身の高さに合わせる。中身は外さず、
+    // 入力中の文字・フォーカス・内側の状態を保つ。高さが同じなら何もしない。
+    //
+    // 枠の高さは、自己サイズの結果を伝える経路でレイアウトに渡す。補助ビューを名指しで無効化する経路は、枠を
+    // いったん推定の高さに戻し、その差の分だけ表示位置を動かすため使わない。
+    //
+    // ヘッダーが少しでも見えていれば、表示位置を動かさずに下の行を押し下げる (縮むときは引き上げる)。ヘッダーが
+    // 表示範囲の上に出ていれば測り直さず、見えている先頭の行の位置を保つ。次に見えたときに新しい中身で測られる。
+    private func remeasureVisibleRootSupplementaryViewsIfNeeded() {
+        // ドラッグ中は指の下の一覧を動かさない。ドラッグが終わってから測り直す。
+        guard !isReorderDragging else { return }
+        let layout = collectionView.collectionViewLayout
+        var shrank = false
+        for kind in [KsSupplementaryKind.rootHeader, KsSupplementaryKind.rootFooter] {
+            for case let view as KsHostingSupplementaryView in collectionView.visibleSupplementaryViews(ofKind: kind) {
+                guard
+                    view.bounds.width > 0,
+                    let height = view.measuredHeight(),
+                    abs(height - view.bounds.height) >= ksMinimumRootSupplementaryHeightDifference,
+                    let original = layout.layoutAttributesForSupplementaryView(ofKind: kind, at: IndexPath(index: 0)),
+                    !isAboveVisibleRect(original.frame),
+                    let preferred = original.copy() as? UICollectionViewLayoutAttributes
+                else {
+                    continue
+                }
+                preferred.size.height = height
+                let context = layout.invalidationContext(
+                    forPreferredLayoutAttributes: preferred,
+                    withOriginalAttributes: original
+                )
+                layout.invalidateLayout(with: context)
+                rootSupplementaryRemeasureCount += 1
+                shrank = shrank || height < original.frame.height
+            }
+        }
+        // 縮んで内容が短くなり、表示範囲が内容の末尾を越えたら、新しい末尾に合わせる。指で動かしている間は、
+        // 離したときに標準の動きで戻る。
+        guard shrank, !collectionView.isDragging else { return }
+        collectionView.layoutIfNeeded()
+        let offset = collectionView.contentOffset
+        let clamped = min(offset.y, clampedVerticalOffset(offset.y))
+        guard clamped < offset.y else { return }
+        collectionView.setContentOffset(CGPoint(x: offset.x, y: clamped), animated: false)
+    }
+
+    // 枠が表示範囲の上に出ているか。表示範囲の上端にある高さ 0 の枠は、中身が増えれば見えるため含めない。
+    private func isAboveVisibleRect(_ frame: CGRect) -> Bool {
+        let top = visibleRect.minY
+        return frame.minY < top && frame.maxY <= top
     }
 
     // 表示中のグループの見出し (塊の見出しを含む) の内容を、現在の構成と塊の表で設定し直す。
@@ -1696,6 +1762,8 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             deferredConfiguration = nil
             update(configuration: deferred)
         }
+        // ドラッグの間に内側の状態だけで高さが変わったヘッダー / フッターを測り直す。
+        remeasureVisibleRootSupplementaryViewsIfNeeded()
         // 差分の適用中なら、適用の完了時に実行と判定が行われる。
         if !isApplyingSnapshot {
             flushPendingCommands()
@@ -1964,7 +2032,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         let padding = configuration.contentPadding
         view.configure(
             using: UIHostingConfiguration {
-                KsPagingFooterStack(paging: pagingContent, footer: footer, padding: padding)
+                rootSupplementaryContent(KsPagingFooterStack(paging: pagingContent, footer: footer, padding: padding))
             }
             .margins(.all, 0)
         )
