@@ -137,19 +137,36 @@ final class KsRootSupplementaryHeightTests: XCTestCase {
         XCTAssertEqual(headerFrame(in: controller)?.height ?? -1, 200, accuracy: 0.5)
     }
 
-    func test項目の差し替えと同時にヘッダーの高さが変わっても両方が反映される() async {
-        let controller = makeController(header: 40, count: 20)
-        let window = Support.show(controller, size: Self.size)
-        defer { window.isHidden = true }
-        await Support.waitForItems(20, in: controller)
-        await Support.settleLayout(controller)
+    func test項目や配置の変化と同時にヘッダーの高さが変わっても表示位置を動かさない() async {
+        let grid = KsCollectionLayout.grid(columns: .fixed(2))
+        let spaced = KsCollectionLayout.list(rowSpacing: 8)
+        // 変化の内容・新しい layout・新しい件数・先頭の項目の内容 (`group`)。グループの宣言が無いため `group` は
+        // 項目の内容の変化としてだけ効く。
+        let changes: [(name: String, layout: KsCollectionLayout, count: Int, content: Int)] = [
+            ("項目の内容", .list, 50, 1), ("項目の追加", .list, 60, 0), ("項目の削除", .list, 45, 0),
+            ("リスト → グリッド", grid, 50, 0), ("行間と項目の追加", spaced, 60, 0),
+        ]
+        for change in changes {
+            for (from, to) in [(CGFloat(40), CGFloat(140)), (140, 40)] {
+                let label = "\(change.name) / \(from) → \(to)"
+                let controller = makeController(header: from)
+                let window = Support.show(controller, size: Self.size)
+                defer { window.isHidden = true }
+                await Support.waitForItems(50, in: controller)
+                // ヘッダーが途中まで隠れた位置。
+                Support.scroll(controller, to: 20)
+                await Support.settleLayout(controller)
 
-        controller.update(configuration: makeConfiguration(header: 140, count: 24))
-        await Support.waitForItems(24, in: controller)
-        await Support.settleLayout(controller)
-        XCTAssertEqual(headerFrame(in: controller)?.height ?? -1, 140, accuracy: 0.5)
-        XCTAssertEqual(Support.itemFrame(offset: 0, in: controller)?.minY ?? -1, 140, accuracy: 0.5)
-        XCTAssertEqual(controller.collectionView.contentSize.height, 140 + 24 * Self.rowHeight, accuracy: 0.5)
+                var configuration = makeConfiguration(header: to, layout: change.layout, count: change.count)
+                configuration.items[0].group = change.content
+                controller.update(configuration: configuration)
+                await Support.waitForItems(change.count, in: controller)
+                await Support.settleLayout(controller)
+                XCTAssertEqual(headerFrame(in: controller)?.height ?? -1, to, accuracy: 0.5, label)
+                XCTAssertEqual(Support.itemFrame(offset: 0, in: controller)?.minY ?? -1, to, accuracy: 0.5, label)
+                XCTAssertEqual(controller.collectionView.contentOffset.y, 20, accuracy: 0.5, "表示位置が動いています (\(label))")
+            }
+        }
     }
 
     func testヘッダーが縮んで内容が短くなると表示位置が新しい末尾に収まる() async {

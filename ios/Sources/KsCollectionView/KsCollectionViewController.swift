@@ -35,13 +35,14 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     }
     // 控えた位置。`offsetFromTop` は表示範囲の上端 (固定中のグループの見出しが上端を覆っていれば
     // その下端) からの距離で、`belowPinnedHeader` は控えたときに固定中の見出しが上端を覆っていたか。
-    // `visibleRootHeader` は、控えたときに見えていたルートのヘッダーの高さ (`rootHeaderHeight` を参照)。
+    // `rootHeaderHeightAtContentTop` は、控えたときにコンテンツの先頭を表示していた場合のルートのヘッダーの枠の
+    // 高さ。上の内側余白が変わっても先頭を表示したままにするために使う。
     private var pendingAnchor: (
         identifier: AnyHashable,
         offsetFromTop: CGFloat,
         belowPinnedHeader: Bool,
         previousOrder: [AnyHashable],
-        visibleRootHeader: (height: CGFloat, includesPadding: Bool)?
+        rootHeaderHeightAtContentTop: CGFloat?
     )?
     // 控えた位置の世代。位置を控え直すたびに増える。遅らせた復元にはこの番号を持たせ、
     // 番号が変わっていたら (別の経路が控え直したか、控えが捨てられたら) その復元は捨てる。
@@ -120,6 +121,8 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // 中身の高さの変化に合わせて、ルートのヘッダー / フッターの枠を測り直させた回数。高さが変わらない更新で
     // 測り直さないことを、この値が動かないことで観測できる。
     private(set) var rootSupplementaryRemeasureCount = 0
+    // 更新の最初にルートのヘッダーの高さを確定させている間か。
+    private var isSettlingRootHeader = false
     // 引っ張って取り直しの処理を呼んだ回数。
     private(set) var pullRefreshCount = 0
     // 引っ張って始めた今回の取り直しの間に、差し替えと同時に先頭を表示したか。表示していなければ、取り直しを
@@ -255,6 +258,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
                 reorderAwaitedItems = nil
             }
         }
+        let rootHeaderShrank = settleVisibleRootHeader(configuration.header)
         reorderAccessibilityGeneration &+= 1
         let previousLayout = self.configuration.layout
         let previousPadding = self.configuration.contentPadding
@@ -300,7 +304,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         // layout 値と contentPadding のいずれかが変わったらアンカーを控える。
         let layoutChanged = previousLayout != configuration.layout || previousPadding != configuration.contentPadding
         if layoutChanged {
-            captureAnchor(tracksVisibleRootHeader: true)
+            captureAnchor(keepsContentTop: true)
         }
 
         self.configuration = configuration
@@ -325,7 +329,10 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             || groupHeaderLayoutChanged {
             updateVisibleCellSeparators()
         }
-        updateVisibleRootSupplementaryViews()
+        // ヘッダーの中身は更新の最初に新しくしてある。余白と宣言の有無が変わったときだけ、ここでも組み直す。
+        updateVisibleRootSupplementaryViews(
+            includesHeader: supplementaryStructureChanged || previousPadding != configuration.contentPadding
+        )
         // グループの見出しは項目のテンプレートと同じ条件で内容を作り直す (ios/ADR-0006、ios/ADR-0008)。
         // 配列が変わる更新では、差分の適用の完了時にも新しいグループの内容で作り直す。
         // 取り出し方が差し替わった更新では、ここで作り直すと表示中の (古いグループの) 見出しに新しい
@@ -359,7 +366,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             rebuildVisibleRootSupplementaryViews(ofKinds: [KsSupplementaryKind.rootHeader, KsSupplementaryKind.rootFooter])
         }
         invalidatePagingFooterIfNeeded()
-        remeasureVisibleRootSupplementaryViewsIfNeeded()
+        remeasureVisibleRootSupplementaryViewsIfNeeded(rootHeaderShrank: rootHeaderShrank)
         updatePagingPlaceholder()
         updatePagingIndicator()
         endPullRefreshIfFinished()
@@ -853,13 +860,19 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         view.configure(using: UIHostingConfiguration { content }.margins(.all, 0))
     }
 
-    private func updateVisibleRootSupplementaryViews() {
-        collectionView.visibleSupplementaryViews(
-            ofKind: KsSupplementaryKind.rootHeader
-        ).compactMap { $0 as? KsHostingSupplementaryView }.forEach(configureHeader)
+    private func updateVisibleRootSupplementaryViews(includesHeader: Bool = true) {
+        if includesHeader {
+            updateVisibleRootHeader()
+        }
         collectionView.visibleSupplementaryViews(
             ofKind: KsSupplementaryKind.rootFooter
         ).compactMap { $0 as? KsHostingSupplementaryView }.forEach(configureFooter)
+    }
+
+    private func updateVisibleRootHeader() {
+        collectionView.visibleSupplementaryViews(
+            ofKind: KsSupplementaryKind.rootHeader
+        ).compactMap { $0 as? KsHostingSupplementaryView }.forEach(configureHeader)
     }
 
     // 見えているルートのヘッダー / フッターの中身の高さが枠と違っていたら、枠を中身の高さに合わせる。中身は外さず、
@@ -870,41 +883,65 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     //
     // ヘッダーが少しでも見えていれば、表示位置を動かさずに下の行を押し下げる (縮むときは引き上げる)。ヘッダーが
     // 表示範囲の上に出ていれば測り直さず、見えている先頭の行の位置を保つ。次に見えたときに新しい中身で測られる。
-    private func remeasureVisibleRootSupplementaryViewsIfNeeded() {
+    //
+    // 更新の最初に確定させたヘッダーが縮んでいたら `rootHeaderShrank` で渡し、末尾を越えた表示位置を合わせさせる。
+    private func remeasureVisibleRootSupplementaryViewsIfNeeded(rootHeaderShrank: Bool = false) {
         // ドラッグ中は指の下の一覧を動かさない。ドラッグが終わってから測り直す。
         guard !isReorderDragging else { return }
-        let layout = collectionView.collectionViewLayout
-        var shrank = false
-        for kind in [KsSupplementaryKind.rootHeader, KsSupplementaryKind.rootFooter] {
-            for case let view as KsHostingSupplementaryView in collectionView.visibleSupplementaryViews(ofKind: kind) {
-                guard
-                    view.bounds.width > 0,
-                    let height = view.measuredHeight(),
-                    abs(height - view.bounds.height) >= ksMinimumRootSupplementaryHeightDifference,
-                    let original = layout.layoutAttributesForSupplementaryView(ofKind: kind, at: IndexPath(index: 0)),
-                    !isAboveVisibleRect(original.frame),
-                    let preferred = original.copy() as? UICollectionViewLayoutAttributes
-                else {
-                    continue
-                }
-                preferred.size.height = height
-                let context = layout.invalidationContext(
-                    forPreferredLayoutAttributes: preferred,
-                    withOriginalAttributes: original
-                )
-                layout.invalidateLayout(with: context)
-                rootSupplementaryRemeasureCount += 1
-                shrank = shrank || height < original.frame.height
-            }
-        }
+        let headerChange = resizeVisibleRootSupplementaryViews(ofKind: KsSupplementaryKind.rootHeader)
+        let footerChange = resizeVisibleRootSupplementaryViews(ofKind: KsSupplementaryKind.rootFooter)
         // 縮んで内容が短くなり、表示範囲が内容の末尾を越えたら、新しい末尾に合わせる。指で動かしている間は、
         // 離したときに標準の動きで戻る。
-        guard shrank, !collectionView.isDragging else { return }
+        guard rootHeaderShrank || headerChange < 0 || footerChange < 0, !collectionView.isDragging else { return }
         collectionView.layoutIfNeeded()
         let offset = collectionView.contentOffset
         let clamped = min(offset.y, clampedVerticalOffset(offset.y))
         guard clamped < offset.y else { return }
         collectionView.setContentOffset(CGPoint(x: offset.x, y: clamped), animated: false)
+    }
+
+    // 更新の最初に、見えているルートのヘッダーの中身だけを新しくして、枠の高さを確定させる。縮んだら true を返す。
+    //
+    // 項目・配置・余白の変化より先に行うのは、それらの適用の中で枠が変わると、見えている行の位置が保たれて、伸びた
+    // 分のヘッダーが上へ押し出されるため。ここではほかの構成を前のまま残す。
+    private func settleVisibleRootHeader(_ header: (() -> AnyView)?) -> Bool {
+        guard header != nil, configuration.header != nil else { return false }
+        configuration.header = header
+        updateVisibleRootHeader()
+        let change = resizeVisibleRootSupplementaryViews(ofKind: KsSupplementaryKind.rootHeader)
+        guard change != 0 else { return false }
+        // 前の構成のままのレイアウトで次ページ要求を判定しない。判定は更新の最後に行う。
+        isSettlingRootHeader = true
+        defer { isSettlingRootHeader = false }
+        collectionView.layoutIfNeeded()
+        return change < 0
+    }
+
+    // 見えているルートのヘッダー / フッターのうち、中身の高さが枠と違うものの枠を中身に合わせ、高さの変化を返す。
+    private func resizeVisibleRootSupplementaryViews(ofKind kind: String) -> CGFloat {
+        let layout = collectionView.collectionViewLayout
+        var change: CGFloat = 0
+        for case let view as KsHostingSupplementaryView in collectionView.visibleSupplementaryViews(ofKind: kind) {
+            guard
+                view.bounds.width > 0,
+                let height = view.measuredHeight(),
+                abs(height - view.bounds.height) >= ksMinimumRootSupplementaryHeightDifference,
+                let original = layout.layoutAttributesForSupplementaryView(ofKind: kind, at: IndexPath(index: 0)),
+                !isAboveVisibleRect(original.frame),
+                let preferred = original.copy() as? UICollectionViewLayoutAttributes
+            else {
+                continue
+            }
+            preferred.size.height = height
+            let context = layout.invalidationContext(
+                forPreferredLayoutAttributes: preferred,
+                withOriginalAttributes: original
+            )
+            layout.invalidateLayout(with: context)
+            rootSupplementaryRemeasureCount += 1
+            change = height - original.frame.height
+        }
+        return change
     }
 
     // 枠が表示範囲の上に出ているか。表示範囲の上端にある高さ 0 の枠は、中身が増えれば見えるため含めない。
@@ -1566,9 +1603,9 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // 固定中のグループの見出しが上端を覆っているときは、オフセットを見出しの下端から測る。
     // 復元は新しい items の適用とレイアウトの確定が済んでから行う。
     // 旧順序は、アンカー自身が同時に削除されたときの近傍解決に使う。
-    // `tracksVisibleRootHeader` を渡すと、見えているルートのヘッダーの高さも控える。同じ更新でヘッダーの中身の
-    // 高さが変わったとき、その差の分は表示位置ではなく下の行を動かすため。
-    private func captureAnchor(tracksVisibleRootHeader: Bool = false) {
+    // `keepsContentTop` を渡すと、コンテンツの先頭を表示していたとき、ルートのヘッダーの枠の高さの変化の分は
+    // 表示位置ではなく下の行を動かす。
+    private func captureAnchor(keepsContentTop: Bool = false) {
         guard
             let identifier = leadingVisibleID(),
             let indexPath = dataSource.indexPath(for: KsItemIdentifier(identifier)),
@@ -1582,32 +1619,23 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             attributes.frame.minY - collectionView.bounds.minY - coverage,
             coverage > 0,
             appliedIdentifiers.map(\.value),
-            tracksVisibleRootHeader ? visibleRootHeader() : nil
+            keepsContentTop && isAtContentTop ? rootHeaderHeight() : nil
         )
         anchorGeneration &+= 1
     }
 
-    // 見えているルートのヘッダーの高さ。コンテンツの先頭を表示しているときは上の内側余白を含める (余白が
-    // 変わっても先頭を表示したままにする)。先頭でなければ余白を除く (余白の変化では見えている行を保つ)。
-    private func visibleRootHeader() -> (height: CGFloat, includesPadding: Bool)? {
-        guard let frame = rootHeaderFrame(), !isAboveVisibleRect(frame) else { return nil }
-        let isAtContentTop = collectionView.contentOffset.y + collectionView.adjustedContentInset.top < 1
-        guard let height = rootHeaderHeight(includesPadding: isAtContentTop) else { return nil }
-        return (height, isAtContentTop)
+    // コンテンツの先頭を表示しているか (1pt 未満の差は一致とみなす)。
+    private var isAtContentTop: Bool {
+        collectionView.contentOffset.y + collectionView.adjustedContentInset.top < 1
     }
 
-    // ルートのヘッダーの枠の高さ。`includesPadding` が false なら、枠の中に入る上の内側余白を除く。
-    private func rootHeaderHeight(includesPadding: Bool) -> CGFloat? {
-        rootHeaderFrame().map { $0.height - (includesPadding ? 0 : configuration.contentPadding.top) }
-    }
-
-    // ルートのヘッダーの枠の位置。ヘッダーの宣言が無ければ、余白の分の空白だけが置かれていても nil を返す。
-    private func rootHeaderFrame() -> CGRect? {
+    // ルートのヘッダーの枠の高さ。ヘッダーの宣言が無ければ、余白の分の空白だけが置かれていても nil を返す。
+    private func rootHeaderHeight() -> CGFloat? {
         guard configuration.header != nil else { return nil }
         return collectionView.collectionViewLayout.layoutAttributesForSupplementaryView(
             ofKind: KsSupplementaryKind.rootHeader,
             at: IndexPath(index: 0)
-        )?.frame
+        )?.frame.height
     }
 
     // 控えた位置を捨てる。世代を進めることで、遅らせてある復元もこの控えを戻さなくなる。
@@ -1684,10 +1712,8 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
                 offsetFromTop = max(0, offsetFromTop) + pinnedGroupHeaderTopInset + headerHeight
             }
         }
-        // 控えたときに見えていたルートのヘッダーの高さが変わっていれば、その差の分だけ行を動かす。
-        if let header = anchor.visibleRootHeader,
-           let height = rootHeaderHeight(includesPadding: header.includesPadding) {
-            offsetFromTop += height - header.height
+        if let previousHeight = anchor.rootHeaderHeightAtContentTop, let height = rootHeaderHeight() {
+            offsetFromTop += height - previousHeight
         }
         collectionView.setContentOffset(
             CGPoint(
@@ -2268,6 +2294,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             hasAppliedSnapshot,
             !isApplyingSnapshot,
             !isReorderDragging,
+            !isSettlingRootHeader,
             collectionView.window != nil
         else {
             return
