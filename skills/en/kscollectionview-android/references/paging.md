@@ -322,7 +322,7 @@ What the library guarantees:
 Rules:
 
 - When the refresh fails and items are on screen, put the state back instead of setting `Failed`, and show your own notice, as `refreshFailed` does above (the notice of the example stays until the next refresh starts; dismiss yours as your design needs). With no items, `Failed` is right: the "failed with no items" display appears.
-- If the user scrolls down while the indicator is showing and the refresh then fails with the array unchanged, the list stays where the user scrolled. On iOS the list goes back to the start in that case.
+- On a list with items, if the user scrolls down while the indicator is showing and the refresh then fails with the array unchanged, the list stays where the user scrolled. On iOS the list goes back to the start in that case.
 
 How the position is chosen when the array of a list with paging is replaced, in general:
 
@@ -341,7 +341,7 @@ When items arrive in a list that had none, the first row of this table that appl
 | The state was `EndReached` and the end was visible | The end of the content |
 | None of the above | The list keeps its position, and the items appear where the display was. A retry pressed below a tall header does not jump to the start |
 
-When the items go away again, or the display changes while there are none, the list keeps its scroll position; it moves only to the new end if the content becomes too short.
+When the items go away again, or the display changes while there are none, the list keeps its scroll position; it moves only to the new end if the content becomes too short. However, when a list with no items is refreshed and ends with no items, the start of the content is shown, whether the refresh succeeded or failed. This applies to a pull-initiated refresh (also on a list without paging) and to your own refresh that sets the state to `Refreshing`. For your own refresh, the list must have been composed once in the `Refreshing` state.
 
 ## Reload from your own code
 

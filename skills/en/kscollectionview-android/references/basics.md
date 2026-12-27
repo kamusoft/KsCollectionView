@@ -321,15 +321,15 @@ For input that is a programming mistake, the library stops in debug builds so th
 | A `key` that returns a type that cannot be saved in a `Bundle` | Exception | The library logs the warning and goes on, but Compose itself may throw when the item is first shown. Always return a savable type |
 | The same group value at two separate places in the array (see [layout.md](layout.md)) | Exception | The items stay in array order and are shown as separate groups |
 | A group value of a type that cannot be saved in a `Bundle` (see [layout.md](layout.md)) | Exception | Same as for `key` |
-| A negative spacing in the layout (see [layout.md](layout.md)) | Exception | Treated as 0 |
+| A negative or non-finite (`Dp.Unspecified`, infinite) spacing in the layout (see [layout.md](layout.md)) | Exception | Treated as 0 |
 | A column count of 0 or less (see [layout.md](layout.md)) | Exception | Treated as 1 column. With counts per orientation, only the wrong side |
-| A `minItemWidth` of 0 or less in `KsColumns.Adaptive` (see [layout.md](layout.md)) | Exception | Treated as 1 dp |
+| A `minItemWidth` of 0 or less, or `Dp.Unspecified`, in `KsColumns.Adaptive` (see [layout.md](layout.md)) | Exception | Treated as 1 dp |
 | A paging threshold that is negative or not finite (see [paging.md](paging.md)) | Exception | Treated as 0 |
 | A fixed prefetch width that is 0, negative, not finite, or `Dp.Unspecified` (see [images.md](images.md)) | Exception | The resource is treated as having no width |
 | An empty string as an image key (see [images.md](images.md)) | Exception | Treated as having no key |
 | A resource ID in `KsImageSource.Resource` that cannot be read as a drawable (see [images.md](images.md)) | Exception | The failure display is shown |
 | A `KsScrollController` command sent from a thread other than the main thread | Exception | Logged; do not rely on what happens next |
 
-Layout values are checked when the list is displayed with them, not when you create the `KsLayout`. A `minItemWidth` greater than 0 but below 1 dp is used as 1 dp, and `Dp.Infinity` gives a single column; neither is invalid input. The library does not check for values that are not finite: do not pass them as spacings, and note that `Dp.Unspecified` as `minItemWidth` throws even in a release build.
+Layout values are checked when the list is displayed with them, not when you create the `KsLayout`. A `minItemWidth` greater than 0 but below 1 dp is used as 1 dp, and a `minItemWidth` of `Dp.Infinity` gives a single column; neither is invalid input. `Dp.Unspecified` is invalid input both as a spacing and as `minItemWidth`: it cannot be used to mean "not specified" or "the default".
 
 Scroll commands for a missing ID or an unconnected controller are not invalid input, because they can happen legitimately when a deletion races with the command. They are ignored in both configurations.

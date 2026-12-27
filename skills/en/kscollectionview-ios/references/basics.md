@@ -151,7 +151,7 @@ struct EditableContactListScreen: View {
 What the library guarantees:
 
 - Items with the same ID and different content (`rename` above) keep their cell; only that cell's content is rebuilt.
-- While the start of the content is visible, an item inserted at the start of the array appears inside the visible range with an animation, and the list stays at the start. The same holds for the end. A list with paging replaces the rule for the end (see [paging.md](paging.md)).
+- While the start of the content is visible, an item inserted at the start of the array appears inside the visible range with an animation, and the list stays at the start. The same holds for the end. A list with paging replaces the rule for the end (see [paging.md](paging.md)). However, when the number of grid columns also changes in the same update as an insertion at the end, the list may not stay at the end.
 - Only the cells in and near the visible range exist. Memory does not grow in proportion to the number of items.
 
 Rules:

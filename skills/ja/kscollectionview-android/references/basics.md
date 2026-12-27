@@ -321,15 +321,15 @@ fun ScrollableContactListScreen(contacts: List<Contact>, modifier: Modifier = Mo
 | `key` が、`Bundle` に保存できない型を返す | 例外で停止 | ライブラリは警告を残して続けますが、項目を最初に表示するときに、Compose 自身が例外を投げることがあります。必ず、保存できる型を返してください |
 | 同じグループの値が、配列の離れた 2 か所に現れる ([layout.md](layout.md) を参照) | 例外で停止 | 項目を配列の順のまま、別々のグループとして表示します |
 | グループの値が、`Bundle` に保存できない型 ([layout.md](layout.md) を参照) | 例外で停止 | `key` と同じです |
-| layout の間隔に負の値を渡した ([layout.md](layout.md) を参照) | 例外で停止 | 0 として扱います |
+| layout の間隔に、負の値か有限でない値 (`Dp.Unspecified`・無限大) を渡した ([layout.md](layout.md) を参照) | 例外で停止 | 0 として扱います |
 | 列数が 0 以下 ([layout.md](layout.md) を参照) | 例外で停止 | 1 列として扱います。向きごとの列数では、誤っている側だけです |
-| `KsColumns.Adaptive` の `minItemWidth` が 0 以下 ([layout.md](layout.md) を参照) | 例外で停止 | 1 dp として扱います |
+| `KsColumns.Adaptive` の `minItemWidth` が 0 以下か `Dp.Unspecified` ([layout.md](layout.md) を参照) | 例外で停止 | 1 dp として扱います |
 | ページングのしきい値が負の数か、有限でない数 ([paging.md](paging.md) を参照) | 例外で停止 | 0 として扱います |
 | 先読みの固定の幅が 0・負の数・有限でない数・`Dp.Unspecified` ([images.md](images.md) を参照) | 例外で停止 | 幅を指定しなかったものとして扱います |
 | 画像のキーが空文字 ([images.md](images.md) を参照) | 例外で停止 | キーを指定しなかったものとして扱います |
 | `KsImageSource.Resource` のリソース ID を、ドローアブルとして読めない ([images.md](images.md) を参照) | 例外で停止 | 失敗の表示を出します |
 | `KsScrollController` の命令を、メインスレッド以外のスレッドから送った | 例外で停止 | ログに残します。その後の動きを当てにしないでください |
 
-layout の値が調べられるのは、`KsLayout` を作ったときではなく、その値で一覧を表示するときです。0 より大きく 1 dp に満たない `minItemWidth` は 1 dp として使い、`Dp.Infinity` は 1 列になります。どちらも不正入力ではありません。ライブラリは、有限でない値かどうかを調べません。間隔にそういう値を渡さないでください。`minItemWidth` に `Dp.Unspecified` を渡すと、リリースビルドでも例外で落ちます。
+layout の値が調べられるのは、`KsLayout` を作ったときではなく、その値で一覧を表示するときです。0 より大きく 1 dp に満たない `minItemWidth` は 1 dp として使い、`Dp.Infinity` の `minItemWidth` は 1 列になります。どちらも不正入力ではありません。`Dp.Unspecified` は、間隔でも `minItemWidth` でも不正入力です。「指定なし」や既定値の意味では使えません。
 
 配列に無い ID へのスクロール命令と、つながっていないコントローラへの命令は、不正入力ではありません。削除と命令が競合して、正しいコードでも起こりうるためです。どちらの構成でも、無視されます。
