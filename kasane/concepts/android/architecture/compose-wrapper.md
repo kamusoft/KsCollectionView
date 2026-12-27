@@ -71,7 +71,7 @@ list も grid も同じ `LazyVerticalGrid` で描き、list は `GridCells.Fixed
 | `KsCollectionViewScope` (`@DslMarker`) | `template(key) { }` / `template { }` の登録をキー → `@Composable (Item) -> Unit` の表に集める。単一テンプレート形は、利用者からは見えない内部固定キーへの登録として同じ表に載る。同じキーへの二重登録は後勝ち (core/ADR-0011) |
 | `resolveItems` / `KsItemsPlan` | `items()` に渡す前に配列を走査し、重複 ID を後勝ちで除去、未登録テンプレートキーと Bundle に載らない `key` を診断として集める。未登録キーの要素は最小高 1dp の空 item として残し件数を保つ。`contentType` にはテンプレートキーをそのまま渡す |
 | `KsDiagnostics` | 診断を debug では `IllegalStateException` で止め、release では警告ログ (タグ `KsCollectionView`) にする。debug 判定は組み込み先アプリの debuggable フラグ。`WarnOnce` が同じ内容の警告を再コンポジションで繰り返さない |
-| `KsLayout` / `KsColumns` | layout 値の値型。不正値 (0 以下の列数・負の spacing) の診断と、負の間隔を 0 にした実効値。`GridCells` への変換は `BoxWithConstraints` で列数を決めてから行う |
+| `KsLayout` / `KsColumns` | layout 値の値型。不正値 (0 以下の列数・負か有限でない間隔・0 以下か `Dp.Unspecified` の `minItemWidth`) の診断と、誤った値を置き換えた実効値 (`effective...`) を持つ。表示と先読みの列数の計算は、どちらも `minItemWidth` の実効値を読む。`GridCells` への変換は `BoxWithConstraints` で列数を決めてから行う |
 | `KsGroups` / `resolveGroups` / `KsGroupPlan` (`KsGroupPlan.kt`) | 配列を走査して同じグループの値が続く範囲をグループにし、離れて現れた同じ値と Bundle に載らないグループの値を診断に集める。構成表は項目の位置 ⇄ lazy の index の写像と、`KsGroupRows` (行の数え方) を持つ。表の大きさはグループの数に比例し、項目の数には比例しない。並べ替えの仮の並びでは、項目 1 件を別のグループへ移した構成表を `movingItem` で作る |
 | `KsGroupHeaderKey` / `KsRootSlotKey` | グループの見出しとルートのヘッダー / フッター・ページングの 0 件の表示の lazy のキー。ライブラリ内部の `Parcelable` で包み、項目の `key` と衝突させない (後述) |
 | `KsGroupSpacing` / `ksItemSpacing` | 行間・見出しの下の間隔・グループ間の間隔を、項目の上下の余白として置く (後述) |

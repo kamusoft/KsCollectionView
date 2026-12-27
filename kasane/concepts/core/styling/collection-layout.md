@@ -68,15 +68,14 @@ KsCollectionView(
 
 誤った layout 値は不正入力で、debug では assertion で止まり、release では警告ログを出して下表の値で表示を続ける。どちらのプラットフォームも、layout 値を作っただけでは止まらず、一覧に渡して表示するときに検査する。
 
-| 不正入力 | 検査するプラットフォーム | release で使う値 |
-|---|---|---|
-| 負のスペーシング (行間・列間・グループ間・見出しの下) | iOS / Android | 0 |
-| 有限でないスペーシング (NaN・無限大) | iOS のみ | 0 |
-| 0 以下の列数 | iOS / Android | 1 列。向き別の列数では誤った側だけを 1 列にする |
-| 0 以下の `minItemWidth` | iOS / Android | 1pt / 1dp |
-| NaN の `minItemWidth` | iOS のみ | 1pt |
+| 不正入力 | release で使う値 |
+|---|---|
+| 負のスペーシング (行間・列間・グループ間・見出しの下) | 0 |
+| 有限でないスペーシング (NaN・無限大) | 0 |
+| 0 以下の列数 | 1 列。向き別の列数では誤った側だけを 1 列にする |
+| 0 以下か NaN の `minItemWidth` | 1pt / 1dp |
 
-Android は有限でない値を検査しない。`minItemWidth` に `Dp.Unspecified` (NaN) を渡すと、release でも例外で落ちる。
+Android の `Dp.Unspecified` は NaN なので、スペーシングに渡しても `minItemWidth` に渡しても不正入力になる。「指定なし」や既定値の意味では使えない。
 
 次の `minItemWidth` は不正入力ではなく、警告も停止もしない (両プラットフォーム共通)。
 
