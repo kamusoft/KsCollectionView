@@ -25,3 +25,4 @@
 - 2026-12-27 empty-list-scroll-behavior-parity [申し送り] 利用者向け Skill の追従が要る: `kscollectionview-android` の `paging.md` (ja 325 行目付近。en は未確認) の「配列が変わらないまま取り直しが失敗すると、スクロールした位置に残る」が、0 件の一覧では当てはまらない — 根拠: 担当の報告 / 覆すコスト: — / 記録: —
 - 2026-12-27 empty-list-scroll-behavior-parity [点検] 所要 22 分 (最長のワーカー: 独立レビュー 1 回目 6 分)。review-001.md・review-002.md とも APPROVED、verify は対象外 (S 級)。足したテスト 3 件は約 0.5 秒 — 根拠: — / 覆すコスト: — / 記録: —
 - 2026-12-27 ios-live-cell-count-test-flaky [起動] 項目の担当 (レーン 2) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 empty-list-scroll-behavior-parity [点検] 統合確認 OK ad7fdc2 (4 系統の合計 8 分 8 秒 / 上限 10 分。iOS 本体 642・iOS Sample 48・Android 本体 552・Android Sample 164 件、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
