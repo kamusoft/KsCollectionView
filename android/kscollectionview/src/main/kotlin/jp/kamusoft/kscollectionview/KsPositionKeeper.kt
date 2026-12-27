@@ -132,8 +132,9 @@ internal class KsPositionKeeper<Item> {
     /**
      * 0 件のまま続いた取り直しが、この反映で終わるか。1 回の取り直しで true を返すのは 1 度だけ。
      *
-     * 終わりは、ページングの状態が取り直し中から抜けたときと、Pull to Refresh のインジケータを出し終えたときの
-     * 早いほうとする。取り直しの間に項目が 1 件でもあった一覧は対象にしない。
+     * 始まりは、Pull to Refresh のインジケータを出し始めたときと、ページングの状態が取り直し中に変わったとき。
+     * インジケータを出している間に状態がもう一度取り直し中に変われば、新しい取り直しとして数える。
+     * 終わりは、状態が取り直し中から抜けたときと、インジケータを出し終えたときの早いほうとする。取り直しの間に項目が 1 件でもあった一覧は対象にしない。
      *
      * [pagingState] と [showsRefreshIndicator] の控えを書き換える前に、反映のたびに呼ぶ。
      */
@@ -143,11 +144,13 @@ internal class KsPositionKeeper<Item> {
         pagingState: KsPagingState?,
         showsRefreshIndicator: Boolean,
     ): Boolean {
-        val wasRefreshing = this.showsRefreshIndicator || this.pagingState == KsPagingState.Refreshing
         val isRefreshing = showsRefreshIndicator || pagingState == KsPagingState.Refreshing
+        val showsIndicator = !this.showsRefreshIndicator && showsRefreshIndicator
+        val entersRefreshing =
+            this.pagingState != KsPagingState.Refreshing && pagingState == KsPagingState.Refreshing
         if (items.isNotEmpty()) {
             awaitsEmptyRefreshEnd = false
-        } else if (isRefreshing && !wasRefreshing) {
+        } else if (showsIndicator || entersRefreshing) {
             awaitsEmptyRefreshEnd = true
         }
         val leavesRefreshing = precedingPagingState == KsPagingState.Refreshing

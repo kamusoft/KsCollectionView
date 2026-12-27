@@ -607,7 +607,7 @@ internal class KsEmptyDisplayTest {
         }
     }
 
-    /** 0 件のままの取り直しで先頭にするのは終わりの 1 回だけで、途中の描き直しと、終わった後の変化では動かない。 */
+    /** 0 件のままの取り直しで先頭にするのは終わりのたびに 1 回だけで、途中の描き直しと、終わった後の変化では動かない。 */
     @Test
     fun emptyRefreshShowsTopOnlyOnceAtItsEnd() {
         val screen = Screen(state = KsPagingState.EndReached, header = 900.dp, hasFooter = true, refreshable = true)
@@ -621,6 +621,16 @@ internal class KsEmptyDisplayTest {
         composeTestRule.runOnUiThread { screen.vm.state = KsPagingState.Failed }
         composeTestRule.waitForIdle()
         assertNear(0.dp, composeTestRule.topOfTag("header"), "取り直し中から抜けた")
+
+        // 処理が続く間にもう一度取り直し中にすると、その終わりでも先頭を表示する。
+        composeTestRule.runOnUiThread { screen.vm.state = KsPagingState.Refreshing }
+        composeTestRule.waitForIdle()
+        swipeToEnd()
+        assertNear(600.dp, composeTestRule.bottomOfTag("footer"), "2 度目の取り直しの間")
+        composeTestRule.runOnUiThread { screen.vm.state = KsPagingState.Failed }
+        composeTestRule.waitForIdle()
+        assertNear(0.dp, composeTestRule.topOfTag("header"), "2 度目の取り直し中から抜けた")
+
         swipeToEnd()
         composeTestRule.runOnUiThread { gate.complete(Unit) }
         composeTestRule.waitForIdle()
