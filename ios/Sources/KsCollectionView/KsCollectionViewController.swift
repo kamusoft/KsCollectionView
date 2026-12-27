@@ -148,6 +148,8 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     private var pullRefreshShowedContentTop = false
     // 今回の更新で、取り直しの結果として先頭を表示したか。
     private var showedContentTopInUpdate = false
+    // 当てている更新の差し替えで、差分のアニメーションと一緒に表示範囲を末尾に留めたか。
+    private var keptContentBottomInUpdate = false
     // 一覧が参照しているページングの状態。一覧が状態を書き換えないことを観測するために読む。
     var pagingState: KsPagingState? { configuration.paging?.state }
     // 表示の変化に備えて控えた位置を持っているかどうか。控えが捨てられる契機を観測するために読む。
@@ -403,6 +405,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         invalidatePagingFooterIfNeeded()
         remeasureVisibleRootSupplementaryViewsIfNeeded(rootHeaderShrank: rootHeaderShrank)
         layoutPagingPlaceholder()
+        settleContentBottomIfKept()
         // 取り直しの結果で先頭を表示した更新では、前の位置に戻さない (core/ADR-0021)。
         // 命令のスクロールの途中では、命令の行き先に任せる。
         if !showedContentTopInUpdate, !isCommandScrolling {
@@ -1254,6 +1257,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             // 差分の適用と同時に端へ合わせる。適用の完了時に、前に控えた位置へ戻さない。
             discardPositionAdjustments()
         }
+        keptContentBottomInUpdate = animates && edge == .bottom
         dataSource.apply(snapshot, animatingDifferences: animates) { [weak self] in
             guard let self else { return }
             applyingSnapshotCount = max(0, applyingSnapshotCount - 1)
@@ -1420,6 +1424,44 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         performBeforePendingCommands { [weak self] in
             self?.settle(at: .contentBottom)
         }
+    }
+
+    // 末尾に留めた差し替えで、表示位置を、フッターと新しく見える行の高さが決まった後の末尾に合わせる。
+    //
+    // 差分の適用の中で合わせる末尾 (`KsCompositionalLayout.finalizeCollectionViewUpdates()`) は、まだ測っていない
+    // フッターと行を推定の高さで数えたものなので、実際の高さとの差の分だけ新しい末尾からずれる。
+    //
+    // 差分のアニメーションが始まる前に、同じ更新の中で合わせる。動きは差分のアニメーションに足し合わされ、
+    // 1 つの動きに見える (core/ADR-0018)。高さが決まって行がずれる分も一緒に動かすよう、レイアウトの確定も
+    // アニメーションの中で行う。
+    private func settleContentBottomIfKept() {
+        guard keptContentBottomInUpdate else { return }
+        keptContentBottomInUpdate = false
+        // 載せたばかりでまだ置かれていない中身は、先に今の枠へ動かさずに置く。
+        let previous = visibleHostingViews()
+        previous.values.forEach { $0.layoutIfNeeded() }
+        UIView.animate(withDuration: 0.3) {
+            self.settle(at: .contentBottom)
+        }
+        // 合わせる間に新しく載ったセルと見出しは、置き場まで動かさない。動かすと、中身と区切り線が大きさ 0 から
+        // 広がって見える。中身の View が自分で付けた動きは残すため、それより奥は触らない。
+        for (key, view) in visibleHostingViews() where previous[key] !== view {
+            ([view] + view.subviews).forEach { $0.layer.removeAllAnimations() }
+        }
+    }
+
+    // 見えているセルと、見出し・ルートのヘッダー / フッターのビュー。種類 (セルは空文字) と位置で引く。
+    private func visibleHostingViews() -> [[AnyHashable]: UIView] {
+        var views: [[AnyHashable]: UIView] = [:]
+        for indexPath in collectionView.indexPathsForVisibleItems {
+            views[["", indexPath]] = collectionView.cellForItem(at: indexPath)
+        }
+        for kind in [KsSupplementaryKind.rootHeader, KsSupplementaryKind.rootFooter, KsSupplementaryKind.groupHeader] {
+            for indexPath in collectionView.indexPathsForVisibleSupplementaryElements(ofKind: kind) {
+                views[[kind, indexPath]] = collectionView.supplementaryView(forElementKind: kind, at: indexPath)
+            }
+        }
+        return views
     }
 
     // 塊の件数が現在の列数と合わなくなっていたら、次の実行機会に組み直しを予約する。
