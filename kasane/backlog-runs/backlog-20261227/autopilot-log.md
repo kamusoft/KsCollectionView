@@ -53,3 +53,9 @@
 - 2026-12-27 ios-live-cell-count-test-flaky [見送り] 原因が特定できていないため、2,000 件になった原因や対処は長命層に書かない。期限切れの扱いは `kasane/handbook/cross/test-execution.md` に既にある — 根拠: 蒸留担当の判断 / 覆すコスト: 低 / 記録: archive の exploration.md
 - 2026-12-27 ios-live-cell-count-test-flaky [点検] 蒸留 OK 9a0dd64。長命層の変更は無し — 根拠: — / 覆すコスト: — / 記録: archive
 - 2026-12-27 ios-append-stops-short-of-end [点検] 統合確認 OK 61a2fbd (4 系統の合計 8 分 36 秒 / 上限 10 分。iOS 本体 643・iOS Sample 48・Android 本体 552・Android Sample 164 件、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 ios-append-stops-short-of-end [起動] 蒸留担当 — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 ios-append-stops-short-of-end [見送り] 合わせ直しの場所・動きの外し方・隠し方・操作の受け付けの決定は、内部で閉じて可逆なため ADR にしない。仕組みと理由は概念の文書に書いた — 根拠: 蒸留担当の判断 / 覆すコスト: 低 / 記録: kasane/concepts/ios/architecture/collection-engine.md
+- 2026-12-27 ios-append-stops-short-of-end [見送り] `collection-engine.md` の分割 (提案)。散文が約 19,400 字で、分割を検討する目安の 10,000 字を超えている。分けるなら「ルートのヘッダー / フッターの測り直しと、端・末尾に留める位置の処理」を独立させる — 根拠: 蒸留担当の提案 / 覆すコスト: 低 / 記録: —
+- 2026-12-27 ios-append-stops-short-of-end [観測] 教訓を 2 件新設、昇格待ちに `fix-motion-defects-with-numeric-ab-on-device` (5 回) が加わった。前からの昇格待ちは `measure-the-reported-appearance-not-a-proxy` (4 回) — 根拠: — / 覆すコスト: — / 記録: kasane/lessons/inbox/
+- 2026-12-27 ios-append-stops-short-of-end [点検] 蒸留 OK 3a2aed7。概念の文書 1 枚を更新、ADR は無し — 根拠: — / 覆すコスト: — / 記録: archive
+- 2026-12-27 ios-group-header-height-not-remeasured [起動] 項目の担当 (レーン 1) — 根拠: — / 覆すコスト: — / 記録: —
