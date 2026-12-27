@@ -6,6 +6,6 @@
 |---|---|---|---|---|
 | ios-append-stops-short-of-end | 担当中 | `autopilot/backlog-20261227--ios-append-stops-short-of-end` | — | |
 | ios-group-header-height-not-remeasured | 未着手 | — | — | |
-| android-unspecified-min-item-width-crash | 蒸留待ち | `autopilot/backlog-20261227--android-unspecified-min-item-width-crash` | 011a9e1 | 有限でない間隔と `Dp.Unspecified` の最小の幅を不正な入力として扱い、リリースビルドで 1dp / 0 にして表示を続ける |
+| android-unspecified-min-item-width-crash | 蒸留中 | `autopilot/backlog-20261227--android-unspecified-min-item-width-crash` | 011a9e1 | 有限でない間隔と `Dp.Unspecified` の最小の幅を不正な入力として扱い、リリースビルドで 1dp / 0 にして表示を続ける |
 | empty-list-scroll-behavior-parity | 担当中 | `autopilot/backlog-20261227--empty-list-scroll-behavior-parity` | — | |
 | ios-live-cell-count-test-flaky | 未着手 | — | — | |
