@@ -92,7 +92,7 @@ KsCollectionView (SwiftUI)
 | 配列が同値で差分を適用しない更新 (VM が始めた取り直し) | 状態が取り直し中から抜ける回を、結果が届いた回とみなして先頭を表示する。取り直し中のままの描き直しでは動かさない |
 | 配列が同値で差分を適用しない更新 (Pull to Refresh) | 同値の更新は描き直しと見分けられないため、インジケータを出し終えるとき (`finishPullRefresh`) に先頭を表示する |
 
-Pull to Refresh の間は、`edgeToKeep` が直前の状態によらず先頭を返す。今回の取り直しで先頭を表示したかを `pullRefreshShowedContentTop` に控え、出し終えるときに二重に動かさない。配列を中身で比べるため「取り直しが失敗して配列がそのまま」も最後の行の経路に入り、取り直しの間に下へスクロールしていても先頭へ戻る (Android との差として受け入れた。[collection-paging](../../core/core-model/collection-paging.md))。
+Pull to Refresh の間は、`edgeToKeep` が直前の状態によらず先頭を返す。今回の取り直しで先頭を表示したかを `pullRefreshShowedContentTop` に控え、出し終えるときに二重に動かさない。配列を中身で比べるため「取り直しが失敗して配列がそのまま」も最後の行の経路に入り、取り直しの間に下へスクロールしていても先頭へ戻る (項目がある一覧では、Android との差として受け入れた。[collection-paging](../../core/core-model/collection-paging.md))。
 
 ### UIRefreshControl を安全領域の分だけ下げる (core/ADR-0025)
 
