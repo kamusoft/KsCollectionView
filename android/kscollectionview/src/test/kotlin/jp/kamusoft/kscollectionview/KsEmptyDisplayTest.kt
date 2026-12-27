@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -567,6 +568,87 @@ internal class KsEmptyDisplayTest {
         assertNear(top, composeTestRule.topOfTag("header"), "位置が動かない")
     }
 
+    // ---- 0 件のままの取り直し ----
+
+    /**
+     * 高いヘッダーの下まで送っている間に、取り直しが 0 件のまま終わると、始め方・終わり方・空の配列を
+     * 作り直したかによらず先頭を表示する。取り直しが終わるまでは、送った位置のまま動かない。
+     */
+    @Test
+    fun refreshEndingEmptyShowsTop() {
+        for (start in RefreshStart.entries) {
+            for (result in listOf(KsPagingState.EndReached, KsPagingState.Failed)) {
+                for (renewsArray in listOf(false, true)) {
+                    val label = "$start / $result / 配列の作り直し $renewsArray"
+                    val screen = Screen(
+                        state = KsPagingState.EndReached,
+                        header = 900.dp,
+                        hasFooter = true,
+                        refreshable = start != RefreshStart.App,
+                        hasPaging = start != RefreshStart.PullWithoutPaging,
+                    )
+                    // 高いフッターでは、ヘッダーが見えている範囲の外に出る。
+                    if (result == KsPagingState.Failed) screen.footerHeight = 700.dp
+                    val gate = beginRefresh(screen, start, label)
+                    swipeToEnd()
+                    assertNear(600.dp, composeTestRule.bottomOfTag("footer"), "取り直しの間 ($label)")
+
+                    composeTestRule.runOnUiThread {
+                        if (renewsArray) screen.emptyItems = ArrayList()
+                        screen.vm.state = result
+                        gate.complete(Unit)
+                    }
+                    composeTestRule.waitForIdle()
+                    assertEquals("ヘッダーが見える ($label)", 1, composeTestRule.countNodesWithTag("header"))
+                    assertNear(0.dp, composeTestRule.topOfTag("header"), "取り直しの後 ($label)")
+                    clearContent()
+                }
+            }
+        }
+    }
+
+    /** 0 件のままの取り直しで先頭にするのは終わりの 1 回だけで、途中の描き直しと、終わった後の変化では動かない。 */
+    @Test
+    fun emptyRefreshShowsTopOnlyOnceAtItsEnd() {
+        val screen = Screen(state = KsPagingState.EndReached, header = 900.dp, hasFooter = true, refreshable = true)
+        val gate = beginRefresh(screen, RefreshStart.PullWithState, "はじめ")
+        swipeToEnd()
+        composeTestRule.runOnUiThread { screen.emptyItems = ArrayList() }
+        composeTestRule.waitForIdle()
+        assertNear(600.dp, composeTestRule.bottomOfTag("footer"), "取り直し中のまま空の配列が届いた")
+
+        // 状態が取り直し中から抜けた回に先頭を表示する。処理はまだ終わっていない。
+        composeTestRule.runOnUiThread { screen.vm.state = KsPagingState.Failed }
+        composeTestRule.waitForIdle()
+        assertNear(0.dp, composeTestRule.topOfTag("header"), "取り直し中から抜けた")
+        swipeToEnd()
+        composeTestRule.runOnUiThread { gate.complete(Unit) }
+        composeTestRule.waitForIdle()
+        assertNear(600.dp, composeTestRule.bottomOfTag("footer"), "取り直しの処理が後から終わった")
+
+        for (state in listOf(KsPagingState.Appending, KsPagingState.Failed, KsPagingState.EndReached)) {
+            composeTestRule.runOnUiThread { screen.vm.state = state }
+            composeTestRule.waitForIdle()
+            assertNear(600.dp, composeTestRule.bottomOfTag("footer"), "取り直しでない変化 ($state)")
+        }
+    }
+
+    /** 項目があった一覧が取り直しの途中で 0 件になったときは、取り直しが終わっても末尾に収まった位置のまま。 */
+    @Test
+    fun itemsRemovedDuringRefreshKeepsPositionAtItsEnd() {
+        val screen = Screen(
+            items = testItems(50), state = KsPagingState.EndReached, header = 900.dp, hasFooter = true,
+        )
+        beginRefresh(screen, RefreshStart.App, "項目あり")
+        repeat(3) { swipeUpOnce() }
+        composeTestRule.runOnUiThread { screen.vm.items = emptyList() }
+        composeTestRule.waitForIdle()
+        assertNear(600.dp, composeTestRule.bottomOfTag("footer"), "取り直し中に 0 件になった")
+        composeTestRule.runOnUiThread { screen.vm.state = KsPagingState.EndReached }
+        composeTestRule.waitForIdle()
+        assertNear(600.dp, composeTestRule.bottomOfTag("footer"), "取り直しが終わった")
+    }
+
     // ---- 操作 ----
 
     /** 見えている範囲の真ん中まで届くヘッダーの中の操作と、0 件の表示の再試行がどちらも行える。 */
@@ -627,9 +709,13 @@ internal class KsEmptyDisplayTest {
         display: (@Composable () -> Unit)? = null,
         substitutes: Boolean = true,
         val refreshable: Boolean = false,
+        val hasPaging: Boolean = true,
     ) {
         val vm = KsPagingProbeVm(items, state)
         val controller = KsScrollController()
+
+        /** 項目が 0 件のときに渡す配列。中身が同じ空でも、作り直したら新しい配列として一覧へ届く。 */
+        var emptyItems: List<TestItem> by mutableStateOf(emptyList(), referentialEqualityPolicy())
         var header: Dp? by mutableStateOf(header)
         var hasFooter by mutableStateOf(hasFooter)
         var footerHeight by mutableStateOf(this@KsEmptyDisplayTest.footerHeight)
@@ -641,6 +727,46 @@ internal class KsEmptyDisplayTest {
         var substitutes by mutableStateOf(substitutes)
         var headerExtra by mutableStateOf(0.dp)
         var headerTaps = 0
+    }
+
+    /** 取り直しの始め方。 */
+    private enum class RefreshStart {
+        /** 引っ張らずに状態を取り直し中にする。 */
+        App,
+
+        /** 引っ張り、処理の中で状態を取り直し中にする。 */
+        PullWithState,
+
+        /** 引っ張り、処理は状態を取り直し中にしてすぐ戻る。 */
+        PullReturningEarly,
+
+        /** 引っ張り、状態は取り直し中にしない。 */
+        PullWithoutState,
+
+        /** ページングの無い一覧で引っ張る。 */
+        PullWithoutPaging,
+    }
+
+    /** [screen] を出して取り直しを始める。返した門を開けると、引っ張って始めた取り直しの処理が終わる。 */
+    private fun beginRefresh(screen: Screen, start: RefreshStart, label: String): CompletableDeferred<Unit> {
+        val gate = CompletableDeferred<Unit>()
+        if (start == RefreshStart.PullWithState || start == RefreshStart.PullReturningEarly) {
+            screen.vm.onRefresh = { state = KsPagingState.Refreshing }
+        }
+        if (start != RefreshStart.PullReturningEarly) screen.vm.refreshGate = gate
+        setContent(screen)
+        if (start == RefreshStart.App) {
+            composeTestRule.runOnUiThread { screen.vm.state = KsPagingState.Refreshing }
+            composeTestRule.waitForIdle()
+        } else {
+            composeTestRule.onNode(hasScrollAction()).performTouchInput {
+                swipeDown(startY = top + 10f, endY = bottom - 10f, durationMillis = 300)
+            }
+            composeTestRule.awaitCondition("取り直しの開始 ($label)", observed = { screen.vm.refreshCount }) {
+                screen.vm.refreshCount == 1
+            }
+        }
+        return gate
     }
 
     private var current: Screen? by mutableStateOf(null)
@@ -666,7 +792,7 @@ internal class KsEmptyDisplayTest {
         val header = screen.header
         TestContainer(screen.width, screen.height) {
             KsCollectionView(
-                items = vm.items,
+                items = vm.items.ifEmpty { screen.emptyItems },
                 key = { it.id },
                 modifier = Modifier.testTag("list"),
                 contentPadding = screen.padding,
@@ -687,21 +813,23 @@ internal class KsEmptyDisplayTest {
                 } else {
                     null
                 },
-                paging = KsPaging(
-                    state = vm.state,
-                    onLoadMore = vm.loadMore,
-                    loadingPlaceholder = { Display(screen) },
-                    failedPlaceholder = if (screen.substitutes) {
-                        { retry -> Display(screen, Modifier.clickable(onClick = retry)) }
-                    } else {
-                        null
-                    },
-                    emptyPlaceholder = if (screen.substitutes) ({ Display(screen) }) else null,
-                ),
+                paging = if (screen.hasPaging) paging(screen) else null,
                 onRefresh = if (screen.refreshable) vm.refresh else null,
             ) { template { item -> Box(Modifier.fillMaxWidth().height(rowHeight).testTag(item.id)) } }
         }
     }
+
+    private fun paging(screen: Screen) = KsPaging(
+        state = screen.vm.state,
+        onLoadMore = screen.vm.loadMore,
+        loadingPlaceholder = { Display(screen) },
+        failedPlaceholder = if (screen.substitutes) {
+            { retry -> Display(screen, Modifier.clickable(onClick = retry)) }
+        } else {
+            null
+        },
+        emptyPlaceholder = if (screen.substitutes) ({ Display(screen) }) else null,
+    )
 
     @Composable
     private fun Display(screen: Screen, modifier: Modifier = Modifier) {
