@@ -59,3 +59,15 @@
 - 2026-12-27 ios-append-stops-short-of-end [観測] 教訓を 2 件新設、昇格待ちに `fix-motion-defects-with-numeric-ab-on-device` (5 回) が加わった。前からの昇格待ちは `measure-the-reported-appearance-not-a-proxy` (4 回) — 根拠: — / 覆すコスト: — / 記録: kasane/lessons/inbox/
 - 2026-12-27 ios-append-stops-short-of-end [点検] 蒸留 OK 3a2aed7。概念の文書 1 枚を更新、ADR は無し — 根拠: — / 覆すコスト: — / 記録: archive
 - 2026-12-27 ios-group-header-height-not-remeasured [起動] 項目の担当 (レーン 1) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 ios-group-header-height-not-remeasured [決定] 更新の最初に見えている見出しの高さを確定させ、項目・配置・余白の変化はその後で当てる。内側の状態だけの変化も、ルートのヘッダーと同じ部品で拾う — 根拠: 優先順の 1 / 覆すコスト: 低 (内部で閉じる) / 記録: exploration.md
+- 2026-12-27 ios-group-header-height-not-remeasured [決定] 塊に割れるグループも直す。見えていない先頭の塊の見出しにも同じ高さを渡す (委任状の落とし所は使わない) — 根拠: 優先順の 1 / 覆すコスト: 低 (内部で閉じる) / 記録: exploration.md
+- 2026-12-27 ios-group-header-height-not-remeasured [決定] 先頭・末尾にいたかは見出しの高さが変わる前の位置で決め、縮んで末尾を越えたら新しい末尾に合わせる — 根拠: 優先順の 2 (core/ADR-0018) / 覆すコスト: 低 / 記録: exploration.md・spec.md
+- 2026-12-27 ios-group-header-height-not-remeasured [決定] 見出しの件数などの表示は、差分の動きが終わった時ではなく始まる時に新しくなる — 根拠: 優先順の 4 / 覆すコスト: 低 (1 change の中で閉じる) / 記録: exploration.md・proposal.md
+- 2026-12-27 ios-group-header-height-not-remeasured [決定] iOS 17 で、固定しない見出しの縮みと上の余白の増加が同時に届くと 4pt ずれる件は、例外として仕様に書いて残す — 根拠: 優先順の 1 (小さく条件が狭い) / 覆すコスト: 低 / 記録: spec.md・evidence/runtime-check.md
+- 2026-12-27 ios-group-header-height-not-remeasured [申し送り] オーナーへ: スクロール性能の体感ゲートは未判定。スクロールの毎フレームの処理は足していない。10,000 件の配列が変わる更新で、Release の増加は 3 ms ほどまで — 根拠: 委任状の「このプロジェクトの方針」 / 覆すコスト: — / 記録: proposal.md
+- 2026-12-27 ios-group-header-height-not-remeasured [発見] Debug だけの宣言を使うテスト (`KsDefaultSeparatorColorTests.swift`・`KsReorderEngineTests.swift` ほか) のため、iOS 本体のテスト一式が Release でコンパイルできず、Release 専用のテストが標準の手順では流れない (この変更の前から) — 根拠: — / 覆すコスト: — / 記録: evidence/runtime-check.md の 9
+- 2026-12-27 ios-group-header-height-not-remeasured [発見] 塊に割れるグループが 1 つの塊に減る更新では、見出しの高さが変わらなくても、末尾を 4pt 越えて止まることがある (この変更の前から) — 根拠: — / 覆すコスト: — / 記録: evidence/runtime-check.md の 4
+- 2026-12-27 ios-group-header-height-not-remeasured [観測] 見えているものを塗り替え、新しく現れたものをくり返しで拾う作りは、ビューの使い回しと回数の上限で取りこぼした。作る時点で次の中身を渡す形にすると、どちらも無くなった — 根拠: — / 覆すコスト: — / 記録: review-001.md
+- 2026-12-27 ios-group-header-height-not-remeasured [観測] 組み合わせの表に「縮んで別の見出しが新しく見える」が無く、独立レビューで見つかった — 根拠: — / 覆すコスト: — / 記録: review-001.md
+- 2026-12-27 ios-group-header-height-not-remeasured [観測] 差分の適用が行う入力の正規化 (重複 ID の後勝ち) を、適用前に同じ配列を使う処理が通していなかった。相方のレビューだけが見つけた — 根拠: — / 覆すコスト: — / 記録: second-opinion-code-002.md
+- 2026-12-27 ios-group-header-height-not-remeasured [点検] 所要 110 分 (最長のワーカー: 再レビュー 14 分)。review-001.md は CHANGES_REQUESTED、002・003 は APPROVED、verify-001.md は VALID (Scenario 21 件)、相方レビューは提案 1 回・コード 3 回。iOS 本体は 27.0・17.5 とも 660 件成功。足したテスト 17 件は 17.2 秒 — 根拠: — / 覆すコスト: — / 記録: —
