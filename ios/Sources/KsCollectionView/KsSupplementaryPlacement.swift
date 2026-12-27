@@ -1,6 +1,6 @@
 import SwiftUI
 
-// ルートのヘッダー / フッターの中身を枠に置き、中身の高さが変わったことを知らせるレイアウト。
+// グループの見出しとルートのヘッダー / フッターの中身を枠に置き、中身の高さが変わったことを知らせるレイアウト。
 //
 // 補助ビューは、中身の大きさが変わっても自分では測り直されない。中身の内側の状態 (`@State` など) だけが
 // 変わると一覧の更新も届かないため、高さの変化をここで拾って枠を測り直させる。
@@ -10,7 +10,7 @@ import SwiftUI
 //
 // 枠の高さが中身と合っている間の見え方は、`UIHostingConfiguration` に中身を直接渡したときと同じにする。
 // 2 つ以上の View は標準の間隔で縦に並べ、中身が無いときは既定の大きさを返す。
-internal struct KsRootSupplementaryPlacement: Layout {
+internal struct KsSupplementaryPlacement: Layout {
     struct Cache {
         var stack: AnyLayout.Cache
         // 最後に置いたときの中身の高さ。中身が変わっても持ち越して、置き直すときに比べる。
