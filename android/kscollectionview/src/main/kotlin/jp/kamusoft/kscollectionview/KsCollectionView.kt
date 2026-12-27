@@ -174,6 +174,7 @@ internal object KsTapFeedback {
  *   ページングの状態が [KsPagingState.Refreshing] の間だけ出し続ける。ページングの状態が
  *   [KsPagingState.Appending] の間と、次のページを読み込む処理の実行中は引っ張れない。引っ張ってから
  *   インジケータが消えるまでの間に届いた配列の差し替えは、ページングの有無によらず先頭から表示する。
+ *   項目が 1 件も無いまま取り直しが終わったときも先頭を表示する。
  *   省略すると引っ張れない
  * @param reorder 項目を長押ししてドラッグで並べ替えられるようにする設定。スイッチ・置いたときの処理・
  *   動かせるかと置けるかの判定・読み上げの移動操作の文言を渡す。スイッチが有効の間は長押しが並べ替えの
@@ -650,6 +651,7 @@ public fun <Item> KsCollectionView(
                 safeTopPx = topSafeArea.overlapPx(),
                 pagingState = paging?.state,
                 isPullRefreshing = isPullRefreshing,
+                showsRefreshIndicator = showsRefreshIndicator,
                 emptyDisplayHeight = rootSlotHeights.emptyDisplay,
             )
         }

@@ -33,6 +33,9 @@ import androidx.compose.runtime.setValue
  * - Pull to Refresh で始めた取り直しの間 (取り直しの処理を呼んでから、インジケータを出し終えるまで) に
  *   届いた差し替えは、直前の状態とページングの有無によらず、表示範囲をコンテンツの先頭にする。取得が
  *   すぐ終わり、取り直し中と差し替えが 1 回の反映にまとまっても先頭にするため
+ * - 0 件のまま取り直しが終わったときも、成功・失敗と配列の作り直しの有無によらず、表示範囲をコンテンツの
+ *   先頭にする。0 件のままでは差し替えが起きず、配列の変化からは終わりが分からないため、状態と
+ *   インジケータから終わりを見分ける ([endsEmptyRefresh])
  *
  * 判定には差し替え・変化の直前の配置 ([LazyGridState.layoutInfo]) を使うため、新しい配置を測る
  * 前 (コンポジションの反映時) に呼ぶ。位置の要求は同じフレームの配置に反映される。
@@ -42,6 +45,10 @@ internal class KsPositionKeeper<Item> {
     private var plan: KsGroupPlan? = null
     private var columns: Int = 0
     private var pagingState: KsPagingState? = null
+    private var showsRefreshIndicator = false
+
+    /** 取り直しが始まってから 0 件のままで、まだ取り直しの終わりで先頭を表示していないか。 */
+    private var awaitsEmptyRefreshEnd = false
 
     /** 末尾への挿入で、最初に配置されたときにフェードで出す項目・見出しのキー。 */
     val appearing = KsAppearingItems()
@@ -61,6 +68,8 @@ internal class KsPositionKeeper<Item> {
      * @param safeTopPx 表示範囲の上端から、固定中の見出しを止める安全領域の境目までの長さ
      * @param pagingState ページングの状態。ページングを付けていなければ null
      * @param isPullRefreshing Pull to Refresh で始めた取り直しのインジケータを出している間か
+     * @param showsRefreshIndicator この反映で Pull to Refresh のインジケータを出しているか。取り直しが終わる
+     *   反映では [isPullRefreshing] は true のままで、こちらは false になる
      * @param emptyDisplayHeight 直前まで出ていた、0 件のときのページングの表示の項目の高さ
      */
     fun onUpdate(
@@ -73,6 +82,7 @@ internal class KsPositionKeeper<Item> {
         safeTopPx: Int = 0,
         pagingState: KsPagingState? = null,
         isPullRefreshing: Boolean = false,
+        showsRefreshIndicator: Boolean = false,
         emptyDisplayHeight: Int = 0,
     ) {
         val previousItems = this.items
@@ -83,10 +93,16 @@ internal class KsPositionKeeper<Item> {
         val precedingPagingState = if (pagingState != null) this.pagingState else null
         this.items = items
         this.columns = columns
+        val endsEmptyRefresh = endsEmptyRefresh(items, precedingPagingState, pagingState, showsRefreshIndicator)
         this.pagingState = pagingState
+        this.showsRefreshIndicator = showsRefreshIndicator
         if (previousItems == null) return
         val belowHeader = previousPlan?.let { distanceBelowHeader(state, it, emptyDisplayHeight) }
         if (previousItems.isEmpty() && items.isEmpty()) {
+            if (endsEmptyRefresh && state.canScrollBackward) {
+                state.requestScrollToItem(0)
+                return
+            }
             // 0 件の表示の出し入れか入れ替え。先頭にあったフッターを保つと、変わった高さの分だけ位置がずれる。
             // 位置の要求は進行中のスクロールを止めるため、ずれうるときだけ行う。
             if (belowHeader != null) {
@@ -111,6 +127,39 @@ internal class KsPositionKeeper<Item> {
         if (previousColumns != columns && plan.pinsHeaders) {
             keepBelowPinnedHeader(state, items, key, placementOf, safeTopPx)
         }
+    }
+
+    /**
+     * 0 件のまま続いた取り直しが、この反映で終わるか。1 回の取り直しで true を返すのは 1 度だけ。
+     *
+     * 始まりは、Pull to Refresh のインジケータを出し始めたときと、ページングの状態が取り直し中に変わったとき。
+     * インジケータを出している間に状態がもう一度取り直し中に変われば、新しい取り直しとして数える。
+     * 終わりは、状態が取り直し中から抜けたときと、インジケータを出し終えたときの早いほうとする。取り直しの間に項目が 1 件でもあった一覧は対象にしない。
+     *
+     * [pagingState] と [showsRefreshIndicator] の控えを書き換える前に、反映のたびに呼ぶ。
+     */
+    private fun endsEmptyRefresh(
+        items: List<Item>,
+        precedingPagingState: KsPagingState?,
+        pagingState: KsPagingState?,
+        showsRefreshIndicator: Boolean,
+    ): Boolean {
+        val isRefreshing = showsRefreshIndicator || pagingState == KsPagingState.Refreshing
+        val showsIndicator = !this.showsRefreshIndicator && showsRefreshIndicator
+        val entersRefreshing =
+            this.pagingState != KsPagingState.Refreshing && pagingState == KsPagingState.Refreshing
+        if (items.isNotEmpty()) {
+            awaitsEmptyRefreshEnd = false
+        } else if (showsIndicator || entersRefreshing) {
+            awaitsEmptyRefreshEnd = true
+        }
+        val leavesRefreshing = precedingPagingState == KsPagingState.Refreshing
+        val hidesIndicator = this.showsRefreshIndicator && !showsRefreshIndicator
+        val ends = awaitsEmptyRefreshEnd &&
+            pagingState != KsPagingState.Refreshing &&
+            (leavesRefreshing || hidesIndicator)
+        if (ends || !isRefreshing) awaitsEmptyRefreshEnd = false
+        return ends
     }
 
     /**
