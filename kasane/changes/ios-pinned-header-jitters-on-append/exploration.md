@@ -16,7 +16,8 @@ iOS で、グループの見出しを固定した一覧の末尾を表示して�
 | 行間 0 → 6 も同時 | -1 | -18 |
 
 - 見つけた文脈: 起票消化 backlog-20261227 の `ios-append-stops-short-of-end` の独立レビュー (`kasane/changes/archive/2026-12-27-ios-append-stops-short-of-end/review-001.md` の Minor)。その変更の前からある
-- 該当箇所の見当: `ios/Sources/KsCollectionView/KsCompositionalLayout.swift` の `pinnedGroupHeaderAttributes(from:pinning:)` (固定の位置を、その時点の表示位置から決める) と、末尾に留める動き (`finalizeCollectionViewUpdates()`・`KsCollectionViewController.swift` の `settleContentBottomIfKept()`)
+- 固定の位置を決める箇所: `ios/Sources/KsCollectionView/KsCompositionalLayout.swift` の `pinnedGroupHeaderAttributes(from:pinning:)`。その時点の表示位置から決める
+- 末尾に留める動きの箇所: 同じファイルの `finalizeCollectionViewUpdates()` と、`KsCollectionViewController.swift` の `settleContentBottomIfKept()`
 - 今の扱い: `kasane/concepts/ios/architecture/collection-engine.md` の「末尾を表示中の末尾への追加」に限界として書いてある
 
 ## 検討した選択肢 (却下案と理由を含む)

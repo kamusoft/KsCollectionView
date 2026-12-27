@@ -17,7 +17,8 @@ iOS で、行の高さが不揃いな一覧の末尾を表示しているとき�
 
 行間を 6 → 0 に狭める更新でも、行の高さによらず 288pt 重なる。
 
-- 見つけた文脈: 起票消化 backlog-20261227 の `ios-append-stops-short-of-end` (`kasane/changes/archive/2026-12-27-ios-append-stops-short-of-end/evidence/runtime-check.md` の「行の重なりと操作」、`kasane/changes/archive/2026-12-27-ios-append-stops-short-of-end/review-002.md` の Minor)。その変更の前からある。余白と行間の両方が変わる条件だけは、その変更で iOS 27.0 の重なりが 265 → 365pt に増えた
+- 見つけた文脈: 起票消化 backlog-20261227 の `ios-append-stops-short-of-end` (`kasane/changes/archive/2026-12-27-ios-append-stops-short-of-end/evidence/runtime-check.md` の「行の重なりと操作」、`kasane/changes/archive/2026-12-27-ios-append-stops-short-of-end/review-002.md` の Minor)
+- いつからか: その変更の前からある。余白と行間の両方が変わる条件だけは、その変更で iOS 27.0 の重なりが 265 → 365pt に増えた
 - 原因の見当: 足した行が、UIKit の動きで離れた位置から来る。余白を狭める更新では、前から見えていた行どうしも重なる
 - 該当箇所の見当: `ios/Sources/KsCollectionView/KsCollectionViewController.swift` の差分の適用 (`apply`) と `settleContentBottomIfKept()`
 - 今の扱い: `kasane/concepts/ios/architecture/collection-engine.md` の「末尾を表示中の末尾への追加」に限界として書いてある
