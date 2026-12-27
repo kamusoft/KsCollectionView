@@ -37,3 +37,15 @@
 - 2026-12-27 ios-live-cell-count-test-flaky [発見] 2,000 件になった原因は特定できず、再現もしなかった。走査中に別のアプリを前面に出してもテストのプロセスは前面のままで成功したため、背面化は候補から外れる。落ちたときと同じ 4 系統の同時実行では確かめていない — 根拠: — / 覆すコスト: — / 記録: exploration.md
 - 2026-12-27 ios-live-cell-count-test-flaky [申し送り] 次に落ちたとき、読み直した回数が多くても、画面の更新が止まっていた可能性は残る。製品の問題と決める前に、画面の更新の有無を別に確かめる — 根拠: review-001.md / 覆すコスト: — / 記録: review-001.md
 - 2026-12-27 ios-live-cell-count-test-flaky [点検] 所要 14 分 (最長のワーカー: 独立レビュー 1 分)。review-001.md・review-002.md とも APPROVED、verify は対象外 (S 級)。テストの件数と、成功するときの時間は変わらない — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 ios-append-stops-short-of-end [決定] フッターだけでなく行の高さの分も、更新の最後にアニメーションの中で末尾へ合わせ直す形で直した — 根拠: 優先順の 1 (前倒しの判断) / 覆すコスト: 低 (1 関数に閉じる) / 記録: exploration.md
+- 2026-12-27 ios-append-stops-short-of-end [決定] 合わせ直しの間、新しく載ったセルの動きを外し、動いている行に重なる画面外の行は見せない。操作は受け付ける — 根拠: 優先順の 2 (core/ADR-0018)・4、review-001 / 覆すコスト: 低 (同じ関数の中) / 記録: exploration.md
+- 2026-12-27 ios-append-stops-short-of-end [決定] グリッドの列数の変更など、内部の塊の件数が変わる更新は、末尾に留めない今の扱いのままにした — 根拠: 優先順の 1 (対象は「末尾に留める差し替え」) / 覆すコスト: 低 (コードを変えていない) / 記録: exploration.md
+- 2026-12-27 ios-append-stops-short-of-end [申し送り] オーナーへ: スクロール性能の体感ゲートは未判定。スクロールの毎フレームの処理には触れておらず、足した処理は末尾に留める更新 1 回につき、見える分のセルの測定だけ。確かめるなら、基準機で、高さの不揃いな行を末尾に続けて足す — 根拠: 委任状の「このプロジェクトの方針」 / 覆すコスト: 低 / 記録: exploration.md
+- 2026-12-27 ios-append-stops-short-of-end [申し送り] ios-group-header-height-not-remeasured へ: `update(configuration:)` の終わり近く (`layoutPagingPlaceholder()` の直後) に `settleContentBottomIfKept()` を足した。見出しの測り直しを更新の中に足すなら、これより前に置くと末尾に合う — 根拠: — / 覆すコスト: 低 / 記録: exploration.md
+- 2026-12-27 ios-append-stops-short-of-end [発見] 固定中のグループの見出しが、末尾への追加の動きの間、止まる位置から外れて動く (`KsCompositionalLayout.swift` の固定の計算。この変更の前からあり、余白か行間も変わる更新では外れ方が変わった) — 根拠: — / 覆すコスト: — / 記録: evidence/runtime-check.md
+- 2026-12-27 ios-append-stops-short-of-end [発見] 末尾を表示中に、末尾への追加・グリッドの列数の変更・余白の変更が同時に届くと、末尾に留まらない (iOS 27.0 で 61pt、17.5 で 76pt 手前。この変更の前から) — 根拠: — / 覆すコスト: — / 記録: evidence/runtime-check.md
+- 2026-12-27 ios-append-stops-short-of-end [発見] 不揃いな行で余白か行間も変わる更新と、行間を狭める更新では、動きの間 0.25〜0.37 秒ほど行が重なって見える (この変更の前から)。不揃いな行 3 件の追加に余白と行間の変更が重なる条件だけは、iOS 27.0 で重なりが 265 → 365pt、空白が 6 → 81pt に増えた — 根拠: — / 覆すコスト: — / 記録: evidence/runtime-check.md
+- 2026-12-27 ios-append-stops-short-of-end [観測] `UIView.animate` の中で一覧のレイアウトを確定させると、新しいセルの中身が大きさ 0 から広がる・画面外の行が重なる・操作が止まる、の 3 つが起きる。最終位置だけのテストでは見つからず、後の 2 つは独立レビューが動きの過程を測って見つけた (code-review の L-002 が効いた例) — 根拠: — / 覆すコスト: — / 記録: review-001.md
+- 2026-12-27 ios-append-stops-short-of-end [観測] iOS 27.0 で足りた直し方が、17.5 では足りなかった (セルの中身の置かれ方が違う)。両方の版で全件を流す指示が効いた — 根拠: — / 覆すコスト: — / 記録: exploration.md
+- 2026-12-27 ios-append-stops-short-of-end [点検] 所要 72 分 (最長のワーカー: 独立レビュー 2 回目 12 分)。review-001.md は CHANGES_REQUESTED (Major 2・Minor 1、すべて修正)、review-002.md は APPROVED、verify は対象外 (S 級)。iOS 本体は 27.0・17.5 とも 643 件成功。足したテスト 1 件 (5 条件) は約 8.3 秒 — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 ios-live-cell-count-test-flaky [点検] 統合確認 OK ff5af40 (4 系統の合計 8 分 25 秒 / 上限 10 分。iOS 本体 642・iOS Sample 48・Android 本体 552・Android Sample 164 件、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
