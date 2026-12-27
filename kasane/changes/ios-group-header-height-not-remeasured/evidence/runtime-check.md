@@ -108,3 +108,13 @@ Sample の「グループ化」画面を、一時的に確認用の中身 (見�
 | 直した後 | 23pt |
 
 `testReleaseでは重複IDを畳んだ後の項目で見出しを作る` として残した。Release のテストは、この変更と関係の無い 2 つのテストファイル (`KsDefaultSeparatorColorTests`・`KsReorderEngineTests`) が Debug だけの宣言を使っていてコンパイルできないため、写しの上でその 2 つを外して流した (`KsGroupHeaderHeightTests` 18 件すべて成功)。
+
+## 10. 全件 (af4164f)
+
+| 対象 | 件数 | 結果 | 所要時間 (ビルド込み) |
+|---|---|---|---|
+| 本体、iOS 27.0 | 660 (起点の 643 + 17) | すべて成功 | 266 秒 |
+| 本体、iOS 17.5 | 660 | すべて成功 | 264 秒 |
+| iOS Sample、iOS 27.0 | 48 | すべて成功 | 171 秒 |
+
+足した `KsGroupHeaderHeightTests` は 17 件で合計 17.2 秒 (iOS 27.0)。Release だけで動く 1 件は含まない。
