@@ -45,5 +45,5 @@ date: 2026-12-26
 
 出典: kasane/changes/archive/2026-12-27-platform-placement-parity-check/design.md (Decision 3・横の位置) / kasane/changes/archive/2026-12-27-platform-placement-parity-check/exploration.md (課題 / 動機・決定事項。「そろえるか、差として残すか、どちらに寄せるか」の問いは、コミット 98c24ed の版の「未決の論点」)
 関連: ios/ADR-0007 (項目の中身の置き方。この決定は置き換えず、ほかの置き場へ広げる) / core/ADR-0006 (ルートのヘッダー / フッターと内側余白)
-現行照合: 2026-12-27 確認。Android は `KsCollectionView.kt` の `KsFullSpanBox` と `KsPagingDisplay.kt` の `KsPagingFooterStack` が中身を水平の中央に置き、`KsImage.kt` の入れ物が代わりの表示を枠の中央に置く (中身を広げず、同梱の画像そのものは左上のまま)。iOS は、ルートのヘッダー / フッターを `KsRootSupplementaryPlacement.swift` が、グループの見出しを `UIHostingConfiguration` の標準の置き方が水平の中央に、代わりの表示を `KsImage.swift`・`KsImageDeferredLoad.swift` が枠の中央に置く。判定: 維持
+現行照合: 2026-12-27 確認。Android は `KsCollectionView.kt` の `KsFullSpanBox` と `KsPagingDisplay.kt` の `KsPagingFooterStack` が中身を水平の中央に置き、`KsImage.kt` の入れ物が代わりの表示を枠の中央に置く (中身を広げず、同梱の画像そのものは左上のまま)。iOS は、ルートのヘッダー / フッターを `KsSupplementaryPlacement.swift` が、グループの見出しを `UIHostingConfiguration` の標準の置き方が水平の中央に、代わりの表示を `KsImage.swift`・`KsImageDeferredLoad.swift` が枠の中央に置く。判定: 維持
 自動承認: ksn-autopilot backlog-20261226 (2026-12-27、オーナー未確認)
