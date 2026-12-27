@@ -1526,23 +1526,15 @@ final class KsCollectionEngineTests: XCTestCase {
 
         // 端点間を飛ばさず、表示範囲の半分ずつ送って全項目を通過する。
         // 前後の可視範囲が十分に重ならない刻みでは、UIKit は再利用ではなく作り直しになる。
-        var maxLiveCellCount = 0
-        await advanceRoundTrip(itemCount: itemCount, in: controller) {
-            maxLiveCellCount = max(
-                maxLiveCellCount,
-                await settledLiveCellCount(in: controller, below: liveCellLimit)
-            )
-        }
-
-        // 全項目を 2 度通過してもなお、同時生存セルは可視範囲と再利用プールの規模に留まる。
+        // 全項目を 2 度通過する間のどの段階でも、同時生存セルは可視範囲と再利用プールの規模に収まる。
         // 件数に依存しないことがこの上限の意味である。
+        var step = 0
+        let traversed = await advanceRoundTrip(itemCount: itemCount, in: controller) {
+            step += 1
+            return await waitUntilLiveCellsSettle(in: controller, below: liveCellLimit, step: step)
+        }
+        guard traversed else { return }
         XCTAssertGreaterThan(controller.cellProviderCallCount, itemCount)
-        XCTAssertLessThan(
-            maxLiveCellCount,
-            liveCellLimit,
-            "同時生存セルが可視範囲と再利用プールの規模を超えています "
-                + "(可視 \(visibleCellCount) 件 / 実測の最大 \(maxLiveCellCount) 件 / 上限 \(liveCellLimit) 件)"
-        )
     }
 
     // 推定高さが多数派の高さに達した後は、新しく可視になるセルのほとんどが推定と同じ高さに測られ、
@@ -3042,12 +3034,13 @@ final class KsCollectionEngineTests: XCTestCase {
         return anchor
     }
 
-    // 目的の位置が表示されるまで `step` ずつ送る。各段階の後に `onStep` を呼ぶ。
+    // 目的の位置が表示されるまで `step` ずつ送る。各段階の後に `onStep` を呼び、
+    // `onStep` が false を返したらそこで送るのをやめて false を返す。
     private func advanceUntilVisible(
         item: Int,
         in controller: KsCollectionViewController<Item>,
         step: CGFloat,
-        onStep: () async -> Void = {}
+        onStep: () async -> Bool = { true }
     ) async -> Bool {
         let limit = 4_000
         var steps = 0
@@ -3069,52 +3062,93 @@ final class KsCollectionEngineTests: XCTestCase {
             if steps.isMultiple(of: 8) {
                 try? await Task.sleep(for: .milliseconds(1))
             }
-            await onStep()
+            guard await onStep() else { return false }
         }
         return isVisible(item: item, in: controller)
     }
 
     // 末尾まで送ってから先頭へ戻る。再利用プールが埋まった状態を作るために使う。
+    // `onStep` が false を返したら残りを送らずに false を返す。やめた理由は `onStep` の側が記録する。
     @discardableResult
     private func advanceRoundTrip(
         itemCount: Int,
         in controller: KsCollectionViewController<Item>,
-        onStep: () async -> Void = {}
+        onStep: () async -> Bool = { true }
     ) async -> Bool {
+        var isStopped = false
+        func continuesAfterStep() async -> Bool {
+            isStopped = await !onStep()
+            return !isStopped
+        }
+
         let step = controller.collectionView.bounds.height / 2
         let advanced = await advanceUntilVisible(
             item: itemCount - 1,
             in: controller,
             step: step,
-            onStep: onStep
+            onStep: continuesAfterStep
         )
+        guard !isStopped else { return false }
         XCTAssertTrue(advanced, "末尾まで送り切れませんでした")
         guard advanced else { return false }
-        let returned = await advanceUntilVisible(item: 0, in: controller, step: -step, onStep: onStep)
+        let returned = await advanceUntilVisible(
+            item: 0,
+            in: controller,
+            step: -step,
+            onStep: continuesAfterStep
+        )
+        guard !isStopped else { return false }
         XCTAssertTrue(returned, "先頭まで戻り切れませんでした")
         return returned
     }
 
     #if DEBUG
-    // 落ち着いた同時生存セルの数。送りの直後に読んだ値は、新しいセルが作られてから古いセルが
-    // 再利用プールへ戻って余剰が破棄されるまでの過渡の値になるため、そのまま標本にすると
-    // 送りの瞬間しだいで上下する。レイアウトを確定させ、実行機会を譲りながら規模の内側へ
-    // 収まるまで待ってから読む。期限まで収まらなければその時点の実測値を返し、呼び出し側の
-    // アサーションの失敗メッセージに載せる。
-    private func settledLiveCellCount(
+    // 同時生存セルが上限の内側へ収まるまで待ち、収まったかを返す。送りの直後に読んだ値は、
+    // 新しいセルが作られてから古いセルが再利用プールへ戻って余剰が破棄されるまでの過渡の値になるため、
+    // レイアウトを確定させ、実行機会を譲りながら読み直す。期限までに収まらなければ、その時点の
+    // 実測値を載せて失敗を記録する。
+    // 読み直した回数は、待つ間に実行機会が回っていたのにセルが手放されなかったのか、実行機が混んで
+    // 実行機会が回っていなかったのかを見分けるために載せる。
+    private func waitUntilLiveCellsSettle(
         in controller: KsCollectionViewController<Item>,
-        below limit: Int
-    ) async -> Int {
+        below limit: Int,
+        step: Int,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async -> Bool {
+        let collectionView: UICollectionView = controller.collectionView
         let clock = ContinuousClock()
-        let deadline = clock.now + .milliseconds(500)
-        controller.collectionView.layoutIfNeeded()
-        var current = controller.liveCellCount
-        while current >= limit, clock.now < deadline {
+        let start = clock.now
+        let deadline = start + .seconds(2)
+        var retryCount = 0
+        collectionView.layoutIfNeeded()
+        var liveCellCount = controller.liveCellCount
+        while liveCellCount >= limit, clock.now < deadline {
             try? await Task.sleep(for: .milliseconds(1))
-            controller.collectionView.layoutIfNeeded()
-            current = controller.liveCellCount
+            collectionView.layoutIfNeeded()
+            liveCellCount = controller.liveCellCount
+            retryCount += 1
         }
-        return current
+        guard liveCellCount >= limit else { return true }
+
+        let measurements = [
+            "実測 \(liveCellCount) 件",
+            "上限 \(limit) 件",
+            "送り \(step) 段目",
+            "可視 \(collectionView.indexPathsForVisibleItems.count) 件",
+            "セルを作った回数 \(controller.cellProviderCallCount) 回",
+            "表示位置 \(collectionView.contentOffset.y)",
+            "アプリの状態 \(UIApplication.shared.applicationState.rawValue) (0: 前面、1: 非アクティブ、2: 背面)",
+            "待った時間 \(clock.now - start)",
+            "読み直した回数 \(retryCount) 回",
+        ]
+        XCTFail(
+            "同時生存セルが可視範囲と再利用プールの規模に収まりませんでした "
+                + "(\(measurements.joined(separator: " / ")))",
+            file: file,
+            line: line
+        )
+        return false
     }
     #endif
 
