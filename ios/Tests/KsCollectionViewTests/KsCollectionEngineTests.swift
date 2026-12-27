@@ -3136,7 +3136,7 @@ final class KsCollectionEngineTests: XCTestCase {
             "上限 \(limit) 件",
             "送り \(step) 段目",
             "可視 \(collectionView.indexPathsForVisibleItems.count) 件",
-            "セルを作った回数 \(controller.cellProviderCallCount) 回",
+            "セルを取り出した回数 (再利用を含む) \(controller.cellProviderCallCount) 回",
             "表示位置 \(collectionView.contentOffset.y)",
             "アプリの状態 \(UIApplication.shared.applicationState.rawValue) (0: 前面、1: 非アクティブ、2: 背面)",
             "待った時間 \(clock.now - start)",
