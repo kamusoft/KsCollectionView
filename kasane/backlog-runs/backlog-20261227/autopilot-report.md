@@ -71,7 +71,7 @@
   - iOS: 500 件を超えるグループが 500 件以下に減る更新で、末尾を 4pt 越えて止まることがある
   - iOS 本体のテスト一式が、Release の構成ではコンパイルできない。Debug だけの宣言を使うテストがあるため、Release 専用のテストが標準の手順では流れない。`kasane/handbook/cross/test-execution.md` 68 行目の説明も今の状態と合わない
 - iOS のテストの揺れが次に起きたら: 失敗の文の「読み直した回数」が多くても、画面の更新が止まっていた可能性は残る。製品の問題と決める前に、画面の更新の有無を別に確かめる
-- テストの合計時間: 上限 10 分に対して、起点の 7 分 52 秒〜9 分 21 秒から、最後の統合確認で 8 分 42 秒、受け入れ検証で 8 分 12 秒 になった。iOS 本体は 642 件から 660 件に増えた。次に大きくテストを足す前に、減らし方か上限 (cross/ADR-0008) の見直しを考える
+- テストの合計時間: 上限 10 分に対して、起点の 7 分 52 秒〜9 分 21 秒から、最後の統合確認で 8 分 42 秒、受け入れ検証で 8 分 12 秒になった。iOS 本体は 642 件から 660 件に増えた。次に大きくテストを足す前に、減らし方か上限 (cross/ADR-0008) の見直しを考える
 - 文書の分割の提案 (急がない): `ios/architecture/collection-engine.md` (約 20,500 字)・`android/architecture/compose-wrapper.md` (約 11,400 字) が、目安の 10,000 字を超えている
 - 今回の対象外にした起票 5 件: ios-prefetched-cell-content-refresh・ios-self-sizing-layout-loop・ios-release-build-concurrency-warnings (次の起票消化の候補)、image-fetch-concurrency-priority・deferred-verification-backlog (起票消化に向かない)
 - 片付け: 統合ブランチを取り込んだら、ksn-autopilot に「起票消化の記録をアーカイブして」と頼む
