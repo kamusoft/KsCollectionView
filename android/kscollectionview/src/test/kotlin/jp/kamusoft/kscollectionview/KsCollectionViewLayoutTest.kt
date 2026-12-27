@@ -2,6 +2,7 @@ package jp.kamusoft.kscollectionview
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -45,6 +46,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLog
 
 /** layout 値・スペーシング・余白・区切り線・ヘッダー / フッター・content 配置の見え方を確かめる。 */
 @RunWith(AndroidJUnit4::class)
@@ -70,7 +72,7 @@ internal class KsCollectionViewLayoutTest {
         KsDiagnostics.debugOverride = null
     }
 
-    /** 0 以下の列数・0 以下の最小幅・負のスペーシングは不正入力として検出される。 */
+    /** 0 以下の列数・0 以下か NaN の最小幅・負か有限でないスペーシングは不正入力として検出される。 */
     @Test
     fun invalidLayoutValuesAreDetected() {
         assertTrue(
@@ -87,6 +89,10 @@ internal class KsCollectionViewLayoutTest {
             KsLayout.Grid(columns = KsColumns.Adaptive(0.dp)).invalidValueMessages().isNotEmpty(),
         )
         assertTrue(
+            "NaN の最小アイテム幅は不正入力",
+            KsLayout.Grid(columns = KsColumns.Adaptive(Dp.Unspecified)).invalidValueMessages().isNotEmpty(),
+        )
+        assertTrue(
             "負の行間は不正入力",
             KsLayout.List(rowSpacing = (-1).dp).invalidValueMessages().isNotEmpty(),
         )
@@ -95,6 +101,27 @@ internal class KsCollectionViewLayoutTest {
             KsLayout.Grid(columns = KsColumns.Fixed(2), columnSpacing = (-1).dp)
                 .invalidValueMessages().isNotEmpty(),
         )
+        for (value in listOf(Dp.Unspecified, Dp.Infinity, -Dp.Infinity)) {
+            val grid = KsLayout.Grid(columns = KsColumns.Fixed(2))
+            val layouts = mapOf(
+                "list の行間" to KsLayout.List(rowSpacing = value),
+                "list のグループ間" to KsLayout.List(groupSpacing = value),
+                "list の見出しの下" to KsLayout.List(headerItemSpacing = value),
+                "grid の行間" to grid.copy(rowSpacing = value),
+                "grid の列間" to grid.copy(columnSpacing = value),
+                "grid のグループ間" to grid.copy(groupSpacing = value),
+                "grid の見出しの下" to grid.copy(headerItemSpacing = value),
+            )
+            for ((name, layout) in layouts) {
+                assertTrue("有限でない間隔 ($name: $value) は不正入力", layout.invalidValueMessages().isNotEmpty())
+            }
+        }
+        for (width in listOf(0.5.dp, Dp.Infinity)) {
+            assertTrue(
+                "最小アイテム幅 $width は適正な値",
+                KsLayout.Grid(columns = KsColumns.Adaptive(width)).invalidValueMessages().isEmpty(),
+            )
+        }
         assertTrue(
             "適正な値は検出されない",
             KsLayout.Grid(columns = KsColumns.Fixed(2), rowSpacing = 8.dp).invalidValueMessages()
@@ -120,6 +147,31 @@ internal class KsCollectionViewLayoutTest {
                 }
             }
         }
+    }
+
+    /** NaN の最小幅は release ビルドでは 1dp として表示を継続し、警告ログを出す。 */
+    @Test
+    fun unspecifiedMinItemWidthIsOneDpInRelease() {
+        KsDiagnostics.debugOverride = false
+
+        composeTestRule.setContent {
+            TestContainer(width = 4.dp, height = 100.dp) {
+                KsCollectionView(
+                    items = testItems(5),
+                    key = { it.id },
+                    layout = KsLayout.Grid(columns = KsColumns.Adaptive(Dp.Unspecified)),
+                ) {
+                    template { item -> Box(Modifier.fillMaxWidth().height(20.dp).testTag(item.id)) }
+                }
+            }
+        }
+
+        val bounds = (0..4).map { composeTestRule.onNodeWithTag("item-$it").getUnclippedBoundsInRoot() }
+        assertEquals("4dp の幅に 1dp の列が 4 つ並ぶ", listOf(0.dp, 1.dp, 2.dp, 3.dp, 0.dp), bounds.map { it.left })
+        assertEquals("5 件目は次の行へ折り返す", listOf(0.dp, 0.dp, 0.dp, 0.dp, 20.dp), bounds.map { it.top })
+        val warnings = ShadowLog.getLogsForTag("KsCollectionView").filter { it.type == Log.WARN }.map { it.msg }
+        assertEquals("警告は 1 件 (実測 $warnings)", 1, warnings.size)
+        assertTrue("警告に minItemWidth が入る (実測 $warnings)", warnings.single().contains("minItemWidth"))
     }
 
     /** 固定列の指定どおりの列数で並ぶ。 */

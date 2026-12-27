@@ -2,6 +2,7 @@ package jp.kamusoft.kscollectionview
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
@@ -49,6 +50,22 @@ internal class KsPrefetchMetricsTest {
 
         // (1000 + 20) / (200 + 20) = 4 列、(1000 - 20 × 3) / 4 = 235
         assertEquals(235, resolve(layout, 1000))
+    }
+
+    /** 誤った最小幅は 1dp、誤った列間隔は 0 として、一覧の表示と同じ列の幅に解ける。 */
+    @Test
+    fun invalidValuesResolveLikeTheirReplacements() {
+        fun grid(minItemWidth: Dp, columnSpacing: Dp) =
+            KsLayout.Grid(columns = KsColumns.Adaptive(minItemWidth), columnSpacing = columnSpacing)
+
+        for (width in listOf(Dp.Unspecified, 0.dp, (-8).dp)) {
+            for (spacing in listOf(0.dp, 10.dp)) {
+                assertEquals("最小幅 $width", resolve(grid(1.dp, spacing), 1000), resolve(grid(width, spacing), 1000))
+            }
+        }
+        for (spacing in listOf(Dp.Unspecified, Dp.Infinity, (-8).dp)) {
+            assertEquals("列間隔 $spacing", resolve(grid(100.dp, 0.dp), 1000), resolve(grid(100.dp, spacing), 1000))
+        }
     }
 
     /** 左右で違う余白は、書字方向に関わらず左右の合計を差し引く。 */
