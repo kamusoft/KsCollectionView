@@ -11,3 +11,5 @@
 - 2026-12-27 android-unspecified-min-item-width-crash [決定] 公開の説明コメントは、間隔の扱いに加えて `KsColumns.Adaptive` にも 0 以下・`Dp.Unspecified`・1dp に満たない値の扱いを書く (iOS と同じ内容) — 根拠: 優先順の 1 / 覆すコスト: 低 (コメントだけ) / 記録: exploration.md
 - 2026-12-27 android-unspecified-min-item-width-crash [申し送り] 利用者向け Skill の追従が要る: `kscollectionview-android` の `basics.md` (ja・en) の不正な入力の表と、有限でない値の段落 — 根拠: 担当の報告 / 覆すコスト: — / 記録: —
 - 2026-12-27 android-unspecified-min-item-width-crash [点検] 所要 23 分 (最長のワーカー: 独立レビュー 14 分)。review-001.md は APPROVED (指摘 0 件)、verify は対象外 (S 級)。足したテスト 2 件の時間は正味 1 秒未満の見込み — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 android-unspecified-min-item-width-crash [点検] 統合確認 OK 011a9e1 (4 系統の合計 8 分 14 秒 / 上限 10 分。iOS 本体 642・iOS Sample 48・Android 本体 549・Android Sample 164 件、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 empty-list-scroll-behavior-parity [起動] 項目の担当 (レーン 2) — 根拠: — / 覆すコスト: — / 記録: —
