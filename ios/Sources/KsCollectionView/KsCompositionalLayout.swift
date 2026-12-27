@@ -172,6 +172,25 @@ internal final class KsCompositionalLayout: UICollectionViewCompositionalLayout 
         )
     }
 
+    // グループの見出しの枠の高さを変える。
+    //
+    // 自己サイズの結果を伝える経路で渡し、表示位置を動かさずに下の行を動かす。見出しを名指しで無効化すると、枠が
+    // いったん推定の高さに戻り、その差の分だけ表示位置が動く。固定しない見出しと表示範囲の外の見出しでは、
+    // UIKit と同じ順に `shouldInvalidateLayout` へ先に渡さないと、新しい高さが使われない。
+    func setGroupHeaderHeight(_ height: CGFloat, section: Int, contentOffsetAdjustment: CGFloat = 0) {
+        guard
+            let original = unadjustedGroupHeaderAttributes(section: section),
+            let preferred = original.copy() as? UICollectionViewLayoutAttributes
+        else {
+            return
+        }
+        preferred.size.height = height
+        guard shouldInvalidateLayout(forPreferredLayoutAttributes: preferred, withOriginalAttributes: original) else { return }
+        let context = invalidationContext(forPreferredLayoutAttributes: preferred, withOriginalAttributes: original)
+        context.contentOffsetAdjustment.y += contentOffsetAdjustment
+        invalidateLayout(with: context)
+    }
+
     // グループ全体で 1 つの見出しとして固定した属性を作る。キャッシュされた属性を書き換えないよう複製する。
     //
     // - 位置: グループの見出しの本来の位置と固定する上端 (`pinnedGroupHeaderTop(in:)`) の大きい方。

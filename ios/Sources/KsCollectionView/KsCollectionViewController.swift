@@ -6,8 +6,8 @@ import os
 // 控えたオフセットのままだとアンカー全体が表示範囲の外へ出てしまうため、この分だけは必ず残す。
 private let ksMinimumVisibleAnchorLength: CGFloat = 4
 
-// ルートのヘッダー / フッターの中身の高さが、枠の高さと違うとみなす最小の差。画素への丸めの差では測り直さない。
-private let ksMinimumRootSupplementaryHeightDifference: CGFloat = 0.5
+// 見出しとルートのヘッダー / フッターの中身の高さが、枠の高さと違うとみなす最小の差。画素への丸めの差では測り直さない。
+private let ksMinimumSupplementaryHeightDifference: CGFloat = 0.5
 
 #if DEBUG
 // 生存しているセルだけを数えるための弱参照の入れ物。
@@ -139,8 +139,10 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // 中身の高さの変化に合わせて、ルートのヘッダー / フッターの枠を測り直させた回数。高さが変わらない更新で
     // 測り直さないことを、この値が動かないことで観測できる。
     private(set) var rootSupplementaryRemeasureCount = 0
-    // 更新の最初にルートのヘッダーの高さを確定させている間か。
-    private var isSettlingRootHeader = false
+    // 中身の高さの変化に合わせて、グループの見出しの枠を測り直させた回数。塊に割れたグループでは 1 つと数える。
+    private(set) var groupHeaderRemeasureCount = 0
+    // 更新の最初に、ルートのヘッダーか見出しの高さを確定させている間か。
+    private var isSettlingHeaders = false
     // 引っ張って取り直しの処理を呼んだ回数。
     private(set) var pullRefreshCount = 0
     // 引っ張って始めた今回の取り直しの間に、差し替えと同時に先頭を表示したか。表示していなければ、取り直しを
@@ -333,6 +335,15 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         let reorderAccessibilityAttachmentChanged =
             attachesReorderAccessibility != Self.attachesReorderAccessibility(configuration)
         attachesReorderAccessibility = Self.attachesReorderAccessibility(configuration)
+        // グループの見出しは項目のテンプレートと同じ条件で内容を作り直す (ios/ADR-0006、ios/ADR-0008)。
+        // 取り出し方が差し替わった更新では、ここで作り直すと表示中の (古いグループの) 見出しに新しい
+        // 取り出し方の値が入り、消えていく間に新しいグループの名前が出る。このため差分の適用の側
+        // (適用の完了時、または適用しない場合はその場) で新しい構成に合わせて作り直す。
+        let groupHeadersShrank = !groupValueSourceChanged && settleVisibleGroupHeaders(
+            for: configuration,
+            rebuildsContent: rebuildsVisibleCellContent || groupHeaderLayoutChanged,
+            wasAtContentBottom: wasAtContentBottom
+        )
         // 表示形態だけでなく行間・列間・内側余白の差し替えでも要素の位置が動くため、
         // layout 値と contentPadding のいずれかが変わったらアンカーを控える。
         let layoutChanged = previousLayout != configuration.layout || previousPadding != configuration.contentPadding
@@ -366,17 +377,6 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         updateVisibleRootSupplementaryViews(
             includesHeader: supplementaryStructureChanged || previousPadding != configuration.contentPadding
         )
-        // グループの見出しは項目のテンプレートと同じ条件で内容を作り直す (ios/ADR-0006、ios/ADR-0008)。
-        // 配列が変わる更新では、差分の適用の完了時にも新しいグループの内容で作り直す。
-        // 取り出し方が差し替わった更新では、ここで作り直すと表示中の (古いグループの) 見出しに新しい
-        // 取り出し方の値が入り、消えていく間に新しいグループの名前が出る。このため差分の適用の側
-        // (適用の完了時、または適用しない場合はその場) で新しい構成に合わせて作り直す。
-        // 新しい構成に見出しの宣言がない更新では、表示中の見出しはすべて消えていくビューになる。
-        // ここで作り直すと中身が外れ、空のビューがフェードすることになるため、前の中身のまま残す。
-        let declaresGroupHeaders = configuration.grouping?.header != nil
-        if (rebuildsVisibleCellContent || groupHeaderLayoutChanged) && !groupValueSourceChanged && declaresGroupHeaders {
-            updateVisibleGroupHeaders()
-        }
 
         syncImagePrefetching()
         reportInvalidPagingThresholdIfNeeded(previous: previousPaging?.threshold)
@@ -403,7 +403,12 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             rebuildVisibleRootSupplementaryViews(ofKinds: [KsSupplementaryKind.rootHeader, KsSupplementaryKind.rootFooter])
         }
         invalidatePagingFooterIfNeeded()
-        remeasureVisibleRootSupplementaryViewsIfNeeded(rootHeaderShrank: rootHeaderShrank)
+        remeasureVisibleRootSupplementaryViewsIfNeeded(contentShrank: rootHeaderShrank || groupHeadersShrank)
+        // 余白が変わると、見出しの枠も推定の高さに戻る。固定する見出しは UIKit が測り直すが、iOS 17 の固定しない見出しは
+        // 推定の高さのまま残る。
+        if !pinsGroupHeaders {
+            remeasureVisibleGroupHeadersIfNeeded()
+        }
         layoutPagingPlaceholder()
         settleContentBottomIfKept()
         // 取り直しの結果で先頭を表示した更新では、前の位置に戻さない (core/ADR-0021)。
@@ -893,7 +898,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
 
     // ルートのヘッダー / フッターの中身。中身の内側の状態だけで高さが変わったときも、枠を測り直させる。
     private func rootSupplementaryContent(_ content: some View) -> some View {
-        KsRootSupplementaryPlacement { [weak self] in
+        KsSupplementaryPlacement { [weak self] in
             self?.remeasureVisibleRootSupplementaryViewsIfNeeded()
         }
         .callAsFunction { content }
@@ -902,23 +907,32 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // グループの見出しに、そのグループのグループの値と項目で内容を設定する。塊に割れたグループでは、
     // どの塊の見出しにも同じ内容を設定する。
     private func configureGroupHeader(_ view: KsHostingSupplementaryView, section: Int) {
+        let items = appliedGroupItems(containingSection: section)
+        guard let header = configuration.grouping?.header, let first = items.first else {
+            view.clear()
+            return
+        }
+        configureGroupHeader(view, content: header(first, items))
+    }
+
+    // 適用済みの並びでの、塊の属するグループの項目。項目の位置の範囲から、見出しを組み立てるときにだけ引く。
+    // 配列全体の写しを持ち続けないため、見出しを宣言しない一覧では項目を複製しない。
+    private func appliedGroupItems(containingSection section: Int) -> [Item] {
         guard
-            let header = configuration.grouping?.header,
-            let group = appliedChunkTable.group(containingSection: section),
-            !group.itemRange.isEmpty,
-            group.itemRange.upperBound <= appliedIdentifiers.count
+            let range = appliedChunkTable.group(containingSection: section)?.itemRange,
+            range.upperBound <= appliedIdentifiers.count
         else {
-            view.clear()
-            return
+            return []
         }
-        // グループ内の項目は、適用済みの並びの項目の位置の範囲から、見出しを組み立てるときにだけ引く。
-        // 配列全体の写しを持ち続けないため、見出しを宣言しない一覧では項目を複製しない。
-        let items = appliedIdentifiers[group.itemRange].compactMap { itemsByID[$0.value] }
-        guard let first = items.first else {
-            view.clear()
-            return
+        return appliedIdentifiers[range].compactMap { itemsByID[$0.value] }
+    }
+
+    // 中身の内側の状態だけで高さが変わったときも、枠を測り直させる。
+    private func configureGroupHeader(_ view: KsHostingSupplementaryView, content: AnyView) {
+        let content = KsSupplementaryPlacement { [weak self] in
+            self?.remeasureVisibleGroupHeadersIfNeeded()
         }
-        let content = header(first, items)
+        .callAsFunction { content }
         view.configure(using: UIHostingConfiguration { content }.margins(.all, 0))
     }
 
@@ -946,13 +960,13 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // ヘッダーが少しでも見えていれば、表示位置を動かさずに下の行を押し下げる (縮むときは引き上げる)。ヘッダーが
     // 表示範囲の上に出ていれば測り直さず、見えている先頭の行の位置を保つ。次に見えたときに新しい中身で測られる。
     //
-    // 更新の最初に確定させたヘッダーが縮んでいたら `rootHeaderShrank` で渡し、末尾を越えた表示位置を合わせさせる。
-    private func remeasureVisibleRootSupplementaryViewsIfNeeded(rootHeaderShrank: Bool = false) {
+    // 更新の最初に確定させたヘッダーか見出しが縮んでいたら `contentShrank` で渡し、末尾を越えた表示位置を合わせさせる。
+    private func remeasureVisibleRootSupplementaryViewsIfNeeded(contentShrank: Bool = false) {
         // ドラッグ中は指の下の一覧を動かさない。ドラッグが終わってから測り直す。
         guard !isReorderDragging else { return }
         let headerChange = resizeVisibleRootSupplementaryViews(ofKind: KsSupplementaryKind.rootHeader)
         let footerChange = resizeVisibleRootSupplementaryViews(ofKind: KsSupplementaryKind.rootFooter)
-        guard rootHeaderShrank || headerChange < 0 || footerChange < 0 else { return }
+        guard contentShrank || headerChange < 0 || footerChange < 0 else { return }
         returnToContentBottomIfBeyond()
     }
 
@@ -981,8 +995,8 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         let change = resizeVisibleRootSupplementaryViews(ofKind: KsSupplementaryKind.rootHeader)
         guard change != 0 else { return false }
         // 前の構成のままのレイアウトで次ページ要求を判定しない。判定は更新の最後に行う。
-        isSettlingRootHeader = true
-        defer { isSettlingRootHeader = false }
+        isSettlingHeaders = true
+        defer { isSettlingHeaders = false }
         collectionView.layoutIfNeeded()
         if change < 0, wasAtContentBottom {
             returnToContentBottomIfBeyond()
@@ -998,7 +1012,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             guard
                 view.bounds.width > 0,
                 let height = view.measuredHeight(),
-                abs(height - view.bounds.height) >= ksMinimumRootSupplementaryHeightDifference,
+                abs(height - view.bounds.height) >= ksMinimumSupplementaryHeightDifference,
                 let original = layout.layoutAttributesForSupplementaryView(ofKind: kind, at: IndexPath(index: 0)),
                 !isAboveVisibleRect(original.frame),
                 let preferred = original.copy() as? UICollectionViewLayoutAttributes
@@ -1026,17 +1040,130 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // 表示中のグループの見出し (塊の見出しを含む) の内容を、現在の構成と塊の表で設定し直す。
     // 見出しのビューは作り直さず、ホスティングの構成だけを差し替える。
     private func updateVisibleGroupHeaders() {
-        for indexPath in collectionView.indexPathsForVisibleSupplementaryElements(
-            ofKind: KsSupplementaryKind.groupHeader
-        ) {
-            guard let view = collectionView.supplementaryView(
-                forElementKind: KsSupplementaryKind.groupHeader,
-                at: indexPath
-            ) as? KsHostingSupplementaryView else {
+        for (section, view) in visibleGroupHeaders() {
+            configureGroupHeader(view, section: section)
+        }
+    }
+
+    // 表示中のグループの見出し (塊の見出しを含む)。セクションの順。
+    private func visibleGroupHeaders() -> [(section: Int, view: KsHostingSupplementaryView)] {
+        let kind = KsSupplementaryKind.groupHeader
+        return collectionView.indexPathsForVisibleSupplementaryElements(ofKind: kind).sorted().compactMap { indexPath in
+            (collectionView.supplementaryView(forElementKind: kind, at: indexPath) as? KsHostingSupplementaryView)
+                .map { (indexPath.section, $0) }
+        }
+    }
+
+    // 更新の最初に、見えているグループの見出しの中身だけを次の構成と配列で新しくして、枠の高さを確定させる。
+    // 縮んだら true を返す。
+    //
+    // 項目・配置・余白の変化より先に行う理由と、縮んだときの末尾への合わせ方は、ルートのヘッダー
+    // (`settleVisibleRootHeader`) と同じ。次の配列に無いグループの見出しと、見出しの宣言が
+    // 外れた更新の見出しは消えていくビューなので、前の中身のまま残す。
+    private func settleVisibleGroupHeaders(
+        for next: KsCollectionConfiguration<Item>,
+        rebuildsContent: Bool,
+        wasAtContentBottom: Bool
+    ) -> Bool {
+        let itemsChanged = next.items != appliedItems
+        guard
+            rebuildsContent || itemsChanged,
+            configuration.grouping?.header != nil,
+            let grouping = next.grouping,
+            let header = grouping.header,
+            !visibleGroupHeaders().isEmpty
+        else {
+            return false
+        }
+        let nextGroups = itemsChanged
+            ? KsGroupChunkTable.make(
+                groupValues: next.items.map(grouping.value),
+                itemCount: next.items.count,
+                chunkSize: next.items.count
+            ).groups
+            : []
+        func nextItems(section: Int) -> [Item] {
+            guard itemsChanged else { return appliedGroupItems(containingSection: section) }
+            let group = appliedChunkTable.group(containingSection: section)
+            return nextGroups.first { $0.value == group?.value && $0.occurrence == group?.occurrence }
+                .map { Array(next.items[$0.itemRange]) } ?? []
+        }
+        isSettlingHeaders = true
+        defer { isSettlingHeaders = false }
+        var configured: Set<ObjectIdentifier> = []
+        var shrank = false
+        // 縮むと下のグループの見出しが新しく見えることがあるため、見えている見出しがすべて新しくなるまで続ける。
+        // 上限は、レイアウトが落ち着かないときに繰り返しを終えるためのもの。
+        for _ in 0..<4 {
+            let headers = visibleGroupHeaders().filter { configured.insert(ObjectIdentifier($0.view)).inserted }
+            for (section, view) in headers {
+                let items = nextItems(section: section)
+                guard let first = items.first else { continue }
+                configureGroupHeader(view, content: header(first, items))
+            }
+            guard !headers.isEmpty else { break }
+            let change = resizeVisibleGroupHeaders()
+            guard change.isResized else { break }
+            collectionView.layoutIfNeeded()
+            guard change.shrank else { break }
+            shrank = true
+            if wasAtContentBottom {
+                returnToContentBottomIfBeyond()
+                // 合わせた位置でレイアウトを済ませておかないと、続く差分の適用で、上に入る項目の分だけ見えている行が動く。
+                collectionView.layoutIfNeeded()
+            }
+        }
+        return shrank
+    }
+
+    // 見えているグループの見出しの中身の高さが枠と違っていたら、枠を中身の高さに合わせる。表示位置は動かさない。
+    // 見出しは固定中も含めて画面の上の位置を保ち、すぐ下の行が見出しに押されて (縮むときは引かれて) 動く。
+    private func remeasureVisibleGroupHeadersIfNeeded() {
+        // ドラッグ中は指の下の一覧を動かさない。ドラッグが終わってから測り直す。
+        guard !isReorderDragging, resizeVisibleGroupHeaders().shrank else { return }
+        returnToContentBottomIfBeyond()
+    }
+
+    // 見えているグループの見出しのうち、中身の高さが枠と違うものの枠を中身に合わせる。中身は外さない。
+    // 固定しない見出しが表示範囲の上に出ていれば測り直さず、見えている行の位置を保つ。
+    private func resizeVisibleGroupHeaders() -> (isResized: Bool, shrank: Bool) {
+        guard let layout = compositionalLayout else { return (false, false) }
+        var isResized = false
+        var shrank = false
+        let headers = visibleGroupHeaders()
+        // 高さを渡すか、自分で渡すことになっている見出し。
+        var handledSections = Set(headers.map(\.section))
+        for (section, view) in headers {
+            guard
+                view.bounds.width > 0,
+                let height = view.measuredHeight(),
+                let current = layout.unadjustedGroupHeaderAttributes(section: section),
+                abs(height - current.frame.height) >= ksMinimumSupplementaryHeightDifference,
+                let shown = layout.layoutAttributesForSupplementaryView(
+                    ofKind: KsSupplementaryKind.groupHeader,
+                    at: IndexPath(item: 0, section: section)
+                ),
+                !isAboveVisibleRect(shown.frame)
+            else {
                 continue
             }
-            configureGroupHeader(view, section: indexPath.section)
+            layout.setGroupHeaderHeight(height, section: section)
+            isResized = true
+            shrank = shrank || height < current.frame.height
+            groupHeaderRemeasureCount += 1
+            // 塊に割れたグループで場所を取るのは先頭の塊の見出しだけなので、見えていなくても同じ高さにする。その枠が
+            // まだ推定の高さなら、行は見えている見出しの変化より大きく (小さく) 動くため、差を表示位置で打ち消す。
+            if let first = appliedChunkTable.group(containingSection: section)?.sectionRange.lowerBound,
+               handledSections.insert(first).inserted,
+               let firstHeight = layout.unadjustedGroupHeaderAttributes(section: first)?.frame.height {
+                layout.setGroupHeaderHeight(
+                    height,
+                    section: first,
+                    contentOffsetAdjustment: current.frame.height - firstHeight
+                )
+            }
         }
+        return (isResized, shrank)
     }
 
     private func updateVisibleCellSeparators() {
@@ -2085,8 +2212,9 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             deferredConfiguration = nil
             update(configuration: deferred)
         }
-        // ドラッグの間に内側の状態だけで高さが変わったヘッダー / フッターを測り直す。
+        // ドラッグの間に内側の状態だけで高さが変わったヘッダー / フッターと見出しを測り直す。
         remeasureVisibleRootSupplementaryViewsIfNeeded()
+        remeasureVisibleGroupHeadersIfNeeded()
         // 差分の適用中なら、適用の完了時に実行と判定が行われる。
         if !isApplyingSnapshot {
             flushPendingCommands()
@@ -2640,7 +2768,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             hasAppliedSnapshot,
             !isApplyingSnapshot,
             !isReorderDragging,
-            !isSettlingRootHeader,
+            !isSettlingHeaders,
             collectionView.window != nil
         else {
             return
