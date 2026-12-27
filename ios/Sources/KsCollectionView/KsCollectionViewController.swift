@@ -1083,13 +1083,13 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         }
         let regroups = groupValueSourceChanged || next.items != appliedItems
         guard rebuildsContent || regroups else { return false }
-        let nextGroups = regroups
-            ? KsGroupChunkTable.make(
-                groupValues: next.items.map(grouping.value),
-                itemCount: next.items.count,
-                chunkSize: next.items.count
-            ).groups
-            : []
+        // 差分の適用と同じく、重複した安定 ID は後勝ちで畳んでから区切る。畳まないと、見出しの項目が行と食い違う。
+        let nextItems = regroups ? KsSnapshotPlanner.deduplicatingByLastOccurrence(next.items, id: next.id) : []
+        let nextGroups = KsGroupChunkTable.make(
+            groupValues: nextItems.map(grouping.value),
+            itemCount: nextItems.count,
+            chunkSize: nextItems.count
+        ).groups
         // 縮むと、下のグループの見出しがレイアウトの途中で新しく見える。それも初めから次の中身で作らせる。
         var settledSections: Set<Int> = []
         settlingGroupHeaderContent = { [unowned self] section in
@@ -1104,7 +1104,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             }) else {
                 return nil
             }
-            let items = Array(next.items[nextGroup.itemRange])
+            let items = Array(nextItems[nextGroup.itemRange])
             return items.first.map { header($0, items) }
         }
         isSettlingHeaders = true

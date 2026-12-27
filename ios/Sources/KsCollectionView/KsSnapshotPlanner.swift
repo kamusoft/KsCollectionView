@@ -36,7 +36,7 @@ internal enum KsSnapshotPlanner {
         )
     }
 
-    private static func deduplicatingByLastOccurrence<Item>(
+    static func deduplicatingByLastOccurrence<Item>(
         _ items: [Item],
         id: (Item) -> AnyHashable
     ) -> [Item] {

@@ -411,6 +411,9 @@ final class KsGroupHeaderHeightTests: XCTestCase {
             controller.update(configuration: next)
             controller.collectionView.layoutIfNeeded()
             XCTAssertEqual(views.map { Support.probeLabels(in: $0) }, start, "動きの始め (\(name))")
+            for (view, labels) in zip(views, start) where labels[0].hasSuffix(" 100.0") {
+                XCTAssertEqual(view.frame.height, 100, accuracy: 0.5, "動きの始めの枠 (\(name) / \(labels[0]))")
+            }
 
             await Support.waitUntil("差分の適用の終わり (\(name))", value: { controller.isApplyingSnapshot }) { !$0 }
             await Support.settleLayout(controller)
@@ -418,6 +421,22 @@ final class KsGroupHeaderHeightTests: XCTestCase {
             XCTAssertEqual(headerViews(in: controller).map { Support.probeLabels(in: $0) }, end, "落ち着いた後 (\(name))")
         }
     }
+
+    #if !DEBUG
+    func testReleaseでは重複IDを畳んだ後の項目で見出しを作る() async {
+        // 同じ安定 ID の 2 件を後勝ちで畳むと前と同じ並びになり、差分が出ない更新。
+        let rows = Self.rows([3])
+        let controller = Controller(configuration: makeConfiguration(rows: rows, header: nil))
+        let window = Support.show(controller, size: Self.size)
+        defer { window.isHidden = true }
+        await Support.waitForItems(3, in: controller)
+        assertHeaders(Self.heightByCount(3), in: controller, "はじめ")
+
+        controller.update(configuration: makeConfiguration(rows: [rows[1]] + rows, header: nil))
+        XCTAssertEqual(controller.appliedItemIdentifiers.count, 3)
+        assertHeaders(Self.heightByCount(3), in: controller, "重複のある更新の後")
+    }
+    #endif
 
     func test固定しない見出しは余白が変わる更新でも中身の高さになる() async {
         for to in [CGFloat(100), 60] {
