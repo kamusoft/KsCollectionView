@@ -298,7 +298,7 @@ func removeCachedImage(of picture: SignedPicture) {
 
 ## Nuke 自身の View を KsImage と並べて使う
 
-キャッシュは Nuke の共有のパイプラインなので、Nuke 自身の画像の View (NukeUI の `LazyImage`) で同じ URL を表示すると、同じキャッシュが使われ、先読みも効きます。ただし、限界が 3 つあります。
+キャッシュは Nuke の共有のパイプラインなので、Nuke 自身の画像の View (NukeUI の `LazyImage`) で同じ URL を表示すると、同じキャッシュが使われ、先読みも効きます。`LazyImage` を使うには、自分の依存に Nuke (メジャー番号 13) を宣言して `NukeUI` の product を選び、ファイルに `import NukeUI` を書きます。追加の仕方は、Nuke の文書に従ってください。ただし、限界が 3 つあります。
 
 - キーを付けた画像は、素の URL を渡した `LazyImage` とは共有されません。別々の 2 つのキャッシュの項目になるだけで、壊れはしません。
 - キーの無いソースを `KsImageCache.remove` で消すと、そのソースは、同じ URL を表示する `LazyImage` と共有されなくなります。`LazyImage` の側には、キャッシュから追い出されるまで、消す前の画像が出続けることがあります。同じ URL に `KsImage` と `LazyImage` を混ぜて使うアプリでは、`remove` の代わりに `KsImageCache.clear` を使うか、消した後に、`KsImage` と `LazyImage` の両方が新しい画像を表示することを確かめてください。

@@ -49,11 +49,11 @@ fun PhotoGridScreen(photos: List<Photo>, modifier: Modifier = Modifier) {
 |---|---|
 | `KsColumns.Fixed(3)` | Always that many columns |
 | `KsColumns.Fixed(portrait = 2, landscape = 4)` | The first count while the component is taller than wide, the second otherwise |
-| `KsColumns.Adaptive(minItemWidth = 120.dp)` | As many columns as fit without any item becoming narrower than the width. Leftover width is shared equally among the items |
+| `KsColumns.Adaptive(minItemWidth = 120.dp)` | As many columns as fit without any cell becoming narrower than the width. Leftover width is shared equally among the cells |
 
 Rules:
 
-- All spacings are `Dp`, default to `0.dp`, and must not be negative. Column counts and `minItemWidth` must be greater than 0. See "What happens with invalid input" in [basics.md](basics.md).
+- All spacings are `Dp`, default to `0.dp`, and must be finite and not negative. Column counts and `minItemWidth` must be greater than 0. See "What happens with invalid input" in [basics.md](basics.md).
 - Portrait and landscape are decided by the size of the `KsCollectionView` itself, not by the device orientation. In split-screen mode, on a tablet, or on a foldable, a component that is wider than tall uses the landscape count even when the device is upright.
 - The width available to one column is: component width, minus the start and end `contentPadding`, minus `columnSpacing` × (columns − 1), divided by the number of columns.
 - `KsLayout` values are compared by value, and they expose what you passed as read-only properties: `KsLayout.List` has `rowSpacing`, `groupSpacing`, and `headerItemSpacing`, and `KsLayout.Grid` has those three plus `columns` and `columnSpacing`. `KsLayout` itself has no properties, so check which of the two a value is before reading them.
@@ -126,7 +126,8 @@ fun PaddedPhotoGridScreen(photos: List<Photo>, modifier: Modifier = Modifier) {
 Rules:
 
 - `rowSpacing` goes only between rows. It is not added before or after the header, the footer, or a group header.
-- The scroll indicator and the displays the library overlays on the list (the pull-to-refresh indicator and the paging displays in [paging.md](paging.md)) are not moved by `contentPadding`.
+- The scroll indicator and the displays the library overlays on the list (the pull-to-refresh indicator and the "loading the next page" display in [paging.md](paging.md)) are not moved by `contentPadding`.
+- The displays for a paged list with no items are part of the content and stay clear of the top and bottom `contentPadding`. The exception is a list with neither header nor footer while the display fits: there `contentPadding` does not move it.
 - Changing `contentPadding` while the list is on screen is reflected immediately.
 
 ## Show, hide, or color the list separators
@@ -206,10 +207,11 @@ fun PhotoListWithHeaderScreen(photos: List<Photo>, modifier: Modifier = Modifier
 ```
 
 - They scroll with the content and are never pinned.
-- They are shown even when the array is empty.
+- They are shown even when the array is empty. On a list with paging, the no-items display goes between them (see [paging.md](paging.md)).
 - In a grid they span the full width.
 - They are different from group headers (next section). A list can have both.
-- A header, footer, or group header that is narrower than the content width is not centered the way rows are: it starts at the start edge. Give it `Modifier.fillMaxWidth()` and place its content yourself, as the header of the example does.
+- Give each of them one composable. Several composables passed side by side are drawn on top of each other on Android (except the footer of a list with paging) but stacked vertically on iOS, so wrap them in one `Column`.
+- A composable narrower than the width inside the start and end `contentPadding` is centered horizontally. To align it to one side, make it take the full width with `Modifier.fillMaxWidth()` and place your content inside.
 
 ## Group items under group headers
 
@@ -254,7 +256,8 @@ Your responsibility:
 
 What the library guarantees:
 
-- The header is placed once, before the first row of its group. Its height comes from its content; in a grid it spans the full width and the first item of the group starts a new row. There are no group footers.
+- The header is placed once, before the first row of its group. Its height comes from its content; in a grid it spans the full width and the first item of the group starts a new row (a new horizontal line of cells). There are no group footers.
+- A header narrower than the width inside the start and end `contentPadding` is centered horizontally, like the header of the whole collection. Pass one composable here too: several are drawn on top of each other.
 - By default the header of the group in view is pinned to the top of the visible range, and the next header pushes it out when it arrives. `groupSpacing` and `headerItemSpacing` are not pinned with the header; they scroll with the rows. The top `contentPadding` scrolls away with the content and does not lower the pinned header: it pins at the top edge of the list.
 - When you replace the array, an item whose group value changed moves to its new group with an animation, a group whose last item left disappears together with its header, a new group value appears together with its header, and a header whose group only changed in count or content is updated in place. A group with no items does not exist.
 - The `by` lambda may be switched while the list is on screen. The groups are rebuilt from the new values. Pass an array ordered for the new grouping in the same recomposition.
@@ -342,7 +345,7 @@ Rules:
 
 ## Place the list full screen under the bars
 
-When the activity draws edge to edge (`enableEdgeToEdge()`) and the list extends under the status bar or the navigation bar, rows scroll behind the bars. Within the scrolling content, the library adjusts only one thing to the system bars: a pinned group header stops at the bottom edge of the status bar instead of going behind it. It does not add any inset to the start or the end of the content, so the header (or first row) and the footer (or last row) may sit under a bar. You make that room yourself, with `contentPadding` or with the size of your header.
+When the activity draws edge to edge (`enableEdgeToEdge()`) and the list extends under the status bar or the navigation bar, rows scroll behind the bars. Of your items and composables in the scrolling content, the library adjusts only one to the system bars: a pinned group header stops at the bottom edge of the status bar instead of going behind it (the displays of paging and pull to refresh are covered below). It does not add any inset to the start or the end of the content, so the header (or first row) and the footer (or last row) may sit under a bar. You make that room yourself, with `contentPadding` or with the size of your header.
 
 ```kotlin
 @Composable
@@ -374,14 +377,14 @@ fun EdgeToEdgePhotoScreen(photos: List<Photo>, modifier: Modifier = Modifier) {
 - The area the library treats as covered is the system bars plus the display cutout, minus what an ancestor has already consumed (with `Modifier.windowInsetsPadding`, `Modifier.safeDrawingPadding()`, or `Modifier.consumeWindowInsets`), and only as far as the list really overlaps it. A list placed inside the padding that a `Scaffold` hands to its content does not overlap the bars, and the rules of this section change nothing about how it looks.
 - Do not expect the first row or the header to move below the bar automatically.
 - The left and right insets (landscape) get no special treatment. To keep rows clear of a cutout or a side navigation bar, add the start and end values of the same insets to `contentPadding` yourself.
-- The displays the library overlays on a list with paging or pull to refresh also respect the system bars (see [paging.md](paging.md)).
+- The displays the library shows on a list with paging or pull to refresh also respect the system bars (see [paging.md](paging.md)).
 - The same holds on iOS for a list that ignores the safe area.
 
 ## Know how cells are sized and placed
 
 - The height of a cell comes from its content. There is no height setting and nothing to precompute.
-- The content is placed at the top of its cell. Content narrower than the item is centered horizontally; content that takes the full width (with `Modifier.fillMaxWidth()`) fills the item.
-- In a grid, the height of a row is that of its tallest cell, but each cell's content keeps its own natural height at the top. Do not use `Modifier.fillMaxHeight()` or a `Spacer` with `weight` expecting a cell to stretch to the row height. To paint whole rows evenly, give every cell's content the same height yourself, with `Modifier.height(...)` or `Modifier.aspectRatio(...)`, for example.
+- The content is placed at the top of its cell. Content narrower than the cell is centered horizontally; content that takes the full width (with `Modifier.fillMaxWidth()`) fills the cell width.
+- In a grid, the height of a row (here, one horizontal line of cells) is that of its tallest cell, but each cell's content keeps its own natural height at the top. Do not use `Modifier.fillMaxHeight()` or a `Spacer` with `weight` expecting a cell to stretch to the row height. To paint whole rows evenly, give every cell's content the same height yourself, with `Modifier.height(...)` or `Modifier.aspectRatio(...)`, for example.
 - When the height of a row changes (for example, a row expands), the change is animated, and so is the movement of the rows below it. While it animates, the outermost element of the template receives the row height as a constraint, so paint the background there (see "Read parent state inside a row" in [basics.md](basics.md)).
 
 ## Know what the scroll indicator does

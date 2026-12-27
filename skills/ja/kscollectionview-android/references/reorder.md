@@ -146,13 +146,15 @@ fun TaskListModel.moveAndSave(
 }
 ```
 
+この関数を使うには、`TaskListScreen` の `onMove` を `onMove = { move -> model.moveAndSave(move, scope, save) }` にします (`save` は、自分の保存の関数です)。`scope` には、`viewModelScope` のように、モデルと同じ寿命のものを渡してください。`rememberCoroutineScope()` の scope は、画面を離れると取り消されます。この例は `CancellationException` を捕まえないので、保存が打ち切られても、配列は並べ替えたまま戻りません。
+
 この短い例は、配列をこの移動の前の姿に丸ごと戻します。そのため、保存が動いている間に変わったこと (2 回目の移動や、編集) も、一緒に取り消されます。移動が重なりうるときは、控えた配列に戻すのではなく、失敗した移動だけを取り消すか、並びをサーバーから読み込み直してください。[paging.md](paging.md) と同じく、`IOException` は自分のクライアントの失敗の代わりです。クライアントが保存の失敗に使う例外の型を、すべて捕まえてください。
 
 移動の内容を配列に当てはめる補助の関数は、ありません。グループの値の書き換え方が、利用する側のモデルで決まるためです。上の `move` を写して、自分のモデルに合わせて使ってください。グループのある一覧にも、無い一覧にも使えます。
 
 ## グループをまたいで動かす
 
-`groups` でグループを宣言した一覧 ([layout.md](layout.md) を参照) では、項目を別のグループに置けます。ライブラリは、行き先のグループの値を `move.group` で知らせるだけで、項目は書き換えません。受け入れるときは、`move` が `moved.copy(section = section)` としているように、動かした項目にそのグループの値を書き込んでから、配列を渡します。
+`groups` でグループを宣言した一覧 ([layout.md](layout.md) を参照) では、項目を別のグループに置けます。ライブラリは、行き先のグループの値を `move.group` で知らせるだけで、項目は書き換えません。受け入れるときは、`move` が `moved.copy(section = section)` としているように、動かした項目にそのグループの値を書き込んでから、配列を渡します。次の `GroupedTaskListScreen` には、並べ替えを有効にする操作を書いていません。`TaskListScreen` と同じように、`Switch` などで `model.isReordering` を `true` にすると、並べ替えられます。
 
 ```kotlin
 @Composable
@@ -200,6 +202,7 @@ fun GroupedTaskListScreen(model: TaskListModel, modifier: Modifier = Modifier) {
 | `canDrop: ((KsReorderMove<Item>) -> Boolean)?` | ドラッグ中に、行き先の候補ごとに (何度も)。それと、置く直前 | その場所には項目が入りません。そこで指を離すと項目は元に戻り、`onMove` は呼ばれません |
 
 - `canDrop` は、`onMove` と同じ形の値を受け取ります。項目を自分のグループの中に留めるには、`move.group` と `move.item` のグループの値を比べます: `canDrop = { move -> move.group == move.item.section }`。あるグループだけ、ほかのグループからの項目を受け入れず、そのグループの中の移動は許すには、2 つの比べ方を組み合わせます: `canDrop = { move -> move.group != TaskSection.Archived || move.item.section == TaskSection.Archived }`。
+- `canMove` が決めるのは、その項目そのものを持ち上げられるか (と、その項目に TalkBack の移動の操作を出すか) だけです。`false` を返した項目も、ほかの項目がまわりに置かれると、位置が変わります。位置を固定したいときは、その項目の位置がずれることになる行き先を、`canDrop` で断ります。
 - 元の位置は判定されません。項目は、いつでも元に戻せます。
 - どちらも渡さなければ、すべての項目を、すべての位置へ動かせます。
 - `canDrop` は、軽い同期の判定にします。指が動く間に何度も呼ばれるので、重い処理をするとドラッグが遅れます。この中でサーバーに問い合わせないでください。問い合わせが要る可否は、置いた後に、保存の失敗として決めます。

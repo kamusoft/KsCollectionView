@@ -146,13 +146,15 @@ fun TaskListModel.moveAndSave(
 }
 ```
 
+To use this function, make `onMove` in `TaskListScreen` `onMove = { move -> model.moveAndSave(move, scope, save) }` (`save` is your own saving function). Pass as `scope` one that lives as long as the model, such as `viewModelScope`. A scope from `rememberCoroutineScope()` is cancelled when the screen is left, and since this example does not catch `CancellationException`, an interrupted save then leaves the array reordered.
+
 This short version puts back the whole array as it was before this move, so it also undoes everything that changed while the save was running (a second move, an edit). If moves can overlap, do not restore a snapshot: undo only the move that failed, or load the order again from the server. As in [paging.md](paging.md), `IOException` stands for the failures of your own client; catch every exception type it uses for a failed save.
 
 There is no helper that applies a move to an array, because how the group value is written depends on your model. Copy `move` above and adapt it; it handles lists with and without groups.
 
 ## Move items across groups
 
-On a list that declares groups with `groups` (see [layout.md](layout.md)), an item can be dropped into another group. The library reports the group value of the destination in `move.group` and does not change your item. To accept, write that group value into the moved item and pass the array, as `move` does with `moved.copy(section = section)`.
+On a list that declares groups with `groups` (see [layout.md](layout.md)), an item can be dropped into another group. The library reports the group value of the destination in `move.group` and does not change your item. To accept, write that group value into the moved item and pass the array, as `move` does with `moved.copy(section = section)`. The `GroupedTaskListScreen` below has no control that turns reordering on: set `model.isReordering` to `true`, with a `Switch` as in `TaskListScreen` for example, and items can be reordered.
 
 ```kotlin
 @Composable
@@ -200,6 +202,7 @@ Rules:
 | `canDrop: ((KsReorderMove<Item>) -> Boolean)?` | During the drag, for each candidate destination (many times), and just before the drop | The item cannot go there. Lifting the finger there sends the item back, and `onMove` is not called |
 
 - `canDrop` receives the same kind of value as `onMove`. To keep items within their own group, compare `move.group` with the group value of `move.item`: `canDrop = { move -> move.group == move.item.section }`. To close one group to items from other groups while its own items still move inside it, combine the two comparisons: `canDrop = { move -> move.group != TaskSection.Archived || move.item.section == TaskSection.Archived }`.
+- `canMove` only decides whether that item itself can be lifted (and whether it offers the TalkBack move actions). An item it returns `false` for still changes position when other items are dropped around it. To keep it in place, return `false` from `canDrop` for the destinations that would shift it.
 - The original position is never checked; the item can always go back.
 - Omitting both lets every item move to every position.
 - Keep `canDrop` a light, synchronous check. It is called many times while the finger moves, and slow work makes the drag lag. Do not query a server in it; decide such cases after the drop, as a failed save.

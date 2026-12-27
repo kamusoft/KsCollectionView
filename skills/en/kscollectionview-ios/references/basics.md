@@ -200,7 +200,7 @@ Rules:
 - A list without `.observedValue` falls back to rebuilding the visible cells every time `body` is re-evaluated with an equal array. This fallback reaches the cells only when something else re-evaluates `body` (the state is also read in `body` outside the closure, or it is a `@Published` property of a model the screen observes), and it has a gap: when the array changes in the same update, the cells of unchanged items keep the old state. Always use `.observedValue` for state that rows read.
 - The same rule applies to state read inside group headers.
 - The header, the footer, and the paging displays are not governed by `.observedValue`: they are rebuilt every time `body` is re-evaluated. State they read only has to re-evaluate `body`. A `@Published` property of a model the screen observes does; a `@State` that is read only inside those closures does not, so read it in `body` too.
-- Rows, the header and footer, group headers, and the paging displays are hosted inside UIKit cells, and the library does not pass the SwiftUI environment of the screen on to them. Do not rely on `.environmentObject`, custom `@Environment` values, or modifiers such as `.font` applied outside the list reaching a row; hand a row what it needs through its initializer. Light and dark appearance does follow the place where the list is shown.
+- Rows, the header and footer, group headers, and the paging displays are hosted inside UIKit cells, and the library does not pass the SwiftUI environment of the screen on to them. Do not rely on `.environmentObject`, custom `@Environment` values, or modifiers such as `.font` applied outside the list reaching a row; hand a row what it needs through its initializer. Light and dark appearance does follow the place where the list is shown. A `.tint` put on the list is followed by the default loading spinners (see [paging.md](paging.md)), but do not count on it reaching your own views, such as a row or a retry button; apply `.tint` to those views inside the closure.
 - This modifier exists only on iOS. On Android, Compose subscribes to the state automatically and there is nothing to declare.
 
 ## Keep state that must survive scrolling in your model
@@ -209,6 +209,7 @@ A cell that scrolls off screen is reused for another item, and the SwiftUI state
 
 - Keep anything that must survive scrolling (expanded or collapsed, selection, draft text) in the array or in parent state passed with `.observedValue`, as in the previous section.
 - `@State` inside a row is fine for state that may go back to its initial value, such as a press animation.
+- To change the height of a row, drive the change from the array or from `.observedValue`, as in the previous section. This Skill does not say whether the cell follows a height change caused only by state inside the row.
 - The row closure receives the item as a value, not as a `Binding`. To change data from a control in a row (a `Toggle`, a `TextField`), call a function of your model that replaces the array, and keep a draft that must survive in the model.
 - State inside a row is kept while the row stays on screen, including when the visible cells are rebuilt after the array or the observed value changes.
 
@@ -242,6 +243,7 @@ What the library guarantees:
 - Controls inside the row win. When a `Button` or `Toggle` in the row handles the touch, neither the item callback nor the feedback fires. The item tap fires for touches on the rest of the row.
 - A tap and a long tap are exclusive. A touch that became a long tap does not fire `.onItemTap`.
 - While reordering is enabled, a long press starts a drag and `.onItemLongTap` is not called (see [reorder.md](reorder.md)).
+- To open another screen from a row, change state in `.onItemTap` and let the screen around the list navigate from that state (with SwiftUI's `navigationDestination` modifier, for example). This Skill does not cover a `NavigationLink` placed inside a row.
 
 Rules:
 
@@ -279,9 +281,9 @@ struct ScrollableContactListScreen: View {
 
 | Command | Meaning |
 |---|---|
-| `scrollTo(id:position:animated:)` | Scroll to the item with that ID. `position` is a `KsScrollPosition`: `.start` (default) puts the item at the top of the visible range, `.center` in the middle, `.end` at the bottom |
-| `scrollToStart(animated:)` | Scroll to the start of the content (the top of the header, if there is one) |
-| `scrollToEnd(animated:)` | Scroll until the last item sits at the bottom of the visible range. What lies below the last item (the footer, and the "next page failed" and "end of list" paging displays) is not brought into view (on Android the same command goes to the very end, footer included) |
+| `scrollTo(id:position:animated:)` | Scroll to the item with that ID. `position` is a `KsScrollPosition`: `.start` (default) puts the top of the item at the top, `.center` puts the item in the middle, `.end` puts its bottom at the bottom |
+| `scrollToStart(animated:)` | Scroll to the start of the content. The top `contentPadding` and the header are visible there |
+| `scrollToEnd(animated:)` | Scroll until the bottom of the last item sits at the bottom, even when that item is tall. The footer (and the "next page failed" and "end of list" paging displays) follows below and is not brought into view. With no items it does nothing. (On Android the same command goes to the very end, footer included, also when there are no items) |
 
 `animated` defaults to `true` in all three.
 
@@ -289,11 +291,16 @@ What the library guarantees:
 
 - A command runs after the latest array is on screen. If you append an item and call `scrollToEnd()` in the same function, the list reaches the new last item.
 - Commands sent to a connected controller run in the order they were sent, and none is lost because an update or an earlier animation is in progress. A later command interrupts the animation of an earlier one, so the final position is that of the last command.
+- A later command moves on from where the list is.
+- The library animates some commands itself and leaves the others to the system's standard scrolling. It animates these itself (with `animated: true`): `scrollToStart`, every command on a list with a top or bottom `contentPadding`, `.start` to an item whose group header is pinned, and `.center` or `.end` to an item known to be taller than the visible range. The others are an animated `scrollTo` or `scrollToEnd` on a list without top or bottom `contentPadding` that is not one of those cases.
+- While the library is animating a command itself, the list may change (the array, `contentPadding`, the layout value, the size of the list, or row heights). The command still arrives at its target under the new values, and `scrollToEnd` still goes to the item that was last when you sent it. The command stops where it is when the target item is removed or the user touches the list. It also ends when the array gains items at an end that the list is showing and the list stays at that end (see "Update the list by replacing the array"), or when the result of a refresh (loading the first page again) is shown from the start (see [paging.md](paging.md)). For the commands left to the system, this Skill makes no promise about where they arrive if the list changes while they run.
 - Two kinds of command have no effect, and neither crashes: a command for an ID that is not in the array when it runs, and a command sent while the controller is not connected to a list (it is not kept for later).
-- Positions refer to the edges of the list itself: `.start` puts the top of the item at the top edge of the list, and `.end` puts its bottom at the bottom edge. The top and bottom `contentPadding` are part of the scrolling content and are not kept clear. (On Android the item stops inside the padding instead.) A position that cannot be reached is clamped to the scrollable range, so items near either end stop at the end.
+- "Top", "middle", and "bottom" in the table refer to the list without its top and bottom `contentPadding`: the item lands inside the padding. When the item is taller than that range, `.center` and `.end` place it like `.start`, so that its beginning is visible. A position that cannot be reached is clamped to the scrollable range, so items near either end stop at the end.
+- With pinned group headers, `.start` places the item just below the pinned header or below the top `contentPadding`, whichever reaches lower.
+- On a list extended under the bars, a pinned header stops below the top bar, so the item placed below it is not hidden. Without pinned headers the safe area does not enter the position: put the height of the bar into `contentPadding` (see [layout.md](layout.md)), or the target ends up behind the bar.
+- One exception: on a list with no top or bottom `contentPadding`, an animated `.center` or `.end` to a tall item that has not been displayed yet may stop with the item centered or bottom-aligned, so that its beginning is off screen.
 - A scroll caused by a command checks the paging condition like any other scroll (see [paging.md](paging.md)).
 - The scroll position cannot be read, and it is not saved. It lasts as long as SwiftUI keeps the view (under a pushed screen, through a rotation); a list that is created anew starts at the start of the content.
-- With pinned group headers, `.start` places the item just below the pinned header, not behind it.
 
 Rules:
 
@@ -304,20 +311,21 @@ Rules:
 
 ## What happens with invalid input
 
-For input that is a programming mistake, the library stops in debug builds so that you notice, and in release builds it keeps the screen working without crashing and leaves a warning in the log; the table says what is shown in each case, and marks the two rows that differ from this. "Debug" and "release" mean the build configuration of your app. Warnings go to Apple's unified logging system with the subsystem `jp.kamusoft.kscollectionview`; read them in the Xcode console or in the Console app, filtered by that subsystem.
+For input that is a programming mistake, the library stops in debug builds so that you notice, and in release builds it keeps the screen working without crashing and leaves a warning in the log; the table says what is shown in each case. "Debug" and "release" mean the build configuration of your app. Warnings go to Apple's unified logging system with the subsystem `jp.kamusoft.kscollectionview`; read them in the Xcode console or in the Console app, filtered by that subsystem.
 
 | Invalid input | Debug build | Release build |
 |---|---|---|
 | An item whose template value has no registered `KsTemplate` | Assertion failure | An empty cell 1 point high is shown at that position; the item count still matches the array |
 | The same ID twice in the array | Assertion failure | Only the later element is shown; the earlier one is not. The list keeps showing |
-| Two `KsTemplate` values registered for the same key | Does not stop: the later registration wins, with a warning in the log | The later registration wins |
+| Two `KsTemplate` values registered for the same key | Assertion failure | The later registration wins |
 | The same group value at two separate places in the array (see [layout.md](layout.md)) | Assertion failure | The items stay in array order and are shown as separate groups |
-| A negative spacing in the layout (see [layout.md](layout.md)) | Assertion failure | Treated as 0 |
-| A column count of 0 or less (see [layout.md](layout.md)) | Assertion failure | Treated as 1 column, with no warning in the log |
+| A spacing in the layout that is negative or not finite (see [layout.md](layout.md)) | Assertion failure | Treated as 0 |
+| A column count of 0 or less (see [layout.md](layout.md)) | Assertion failure | Treated as 1 column. With counts per orientation, only the wrong side |
+| An adaptive `minItemWidth` that is 0, negative, or NaN (see [layout.md](layout.md)) | Assertion failure | Treated as 1 point |
 | A paging threshold that is negative or not finite (see [paging.md](paging.md)) | Assertion failure | Treated as 0 |
 | A fixed prefetch width that is 0, negative, or not finite (see [images.md](images.md)) | Assertion failure | The resource is treated as having no width |
 | An empty string as an image key (see [images.md](images.md)) | Assertion failure | Treated as having no key |
 
-`KsGridColumns.adaptive(minItemWidth:)` also asserts in debug builds when the width is 0 or less. Unlike the rows above, it has no defined fallback in release builds, so always pass a positive width.
+Layout values are checked when the list is displayed with them, not when you create the `KsCollectionLayout`. A `minItemWidth` greater than 0 but below 1 point is used as 1 point, and an infinite one gives a single column; neither is invalid input.
 
 Scroll commands for a missing ID or an unconnected controller are not invalid input, because they can happen legitimately when a deletion races with the command. They are ignored in both configurations.

@@ -52,7 +52,7 @@ struct PhotoGridScreen: View {
 
 Rules:
 
-- All spacings are `Double` values in points, default to 0, and must not be negative. Column counts are `Int` and `minItemWidth` is a `Double`; both must be greater than 0. See "What happens with invalid input" in [basics.md](basics.md).
+- All spacings are `Double` values in points, default to 0, and must be finite and not negative. Column counts are `Int` and `minItemWidth` is a `Double`; both must be greater than 0. See "What happens with invalid input" in [basics.md](basics.md).
 - Portrait and landscape are decided by the size of the `KsCollectionView` itself, not by the device orientation. In split view or on an iPad, a component that is wider than tall uses the landscape count even when the device is upright.
 - The width available to one column is: component width, minus the leading and trailing `contentPadding`, minus `columnSpacing` × (columns − 1), divided by the number of columns.
 - `KsCollectionLayout` is `Equatable` and exposes its four spacings as read-only properties (`rowSpacing`, `columnSpacing`, `groupSpacing`, `headerItemSpacing`).
@@ -115,7 +115,8 @@ struct PaddedPhotoGridScreen: View {
 Rules:
 
 - `rowSpacing` goes only between rows. It is not added before or after the header, the footer, or a group header.
-- The scroll indicator and the displays the library overlays on the list (the pull-to-refresh indicator and the paging displays in [paging.md](paging.md)) are not moved by `contentPadding`.
+- The scroll indicator and the displays the library overlays on the list (the pull-to-refresh indicator and the "loading the next page" display in [paging.md](paging.md)) are not moved by `contentPadding`.
+- The displays for a paged list with no items are part of the content and stay clear of the top and bottom `contentPadding`. The exception is a list with neither header nor footer while the display fits: there `contentPadding` does not move it.
 - Changing `contentPadding` while the list is on screen is reflected immediately.
 
 ## Show, hide, or color the list separators
@@ -188,7 +189,10 @@ struct PhotoListWithHeaderScreen: View {
 ```
 
 - They scroll with the content and are never pinned.
-- They are shown even when the array is empty.
+- They are shown even when the array is empty. On a list with paging, the no-items display goes between them (see [paging.md](paging.md)).
+- Their height follows their content while the list is on screen, also when only state inside the view (`@State`, for example) changes; text being typed and focus in them are kept. While some of the header is visible, a change of its height moves the rows below it and leaves the list where it is (only when the content becomes too short for that does the list move to the new end). While the header is scrolled off screen, the visible rows stay in place.
+- Give each of them one view. Several views passed side by side are stacked vertically on iOS but drawn on top of each other on Android (except the footer of a list with paging), so wrap them in one `VStack`.
+- A view narrower than the width inside the leading and trailing `contentPadding` is centered horizontally. To align it to one side, make it take the full width, with `.frame(maxWidth: .infinity, alignment: .leading)`, for example.
 - In a grid they span the full width.
 - They are different from group headers (next section). A list can have both.
 - For state read inside them, see "Read parent state inside a row" in [basics.md](basics.md).
@@ -233,6 +237,8 @@ Your responsibility:
 What the library guarantees:
 
 - The header is placed once, before the first row of its group. Its height comes from its content; in a grid it spans the full width and the first item of the group starts a new row. There are no group footers.
+- A header narrower than the width inside the leading and trailing `contentPadding` is centered horizontally, like the header of the whole collection.
+- Unlike the header and footer of the whole collection, a group header does not follow a change of its height while it is on screen: it keeps the previous height. Do not use a group header whose height changes, such as one that expands.
 - By default the header of the group in view is pinned to the top of the visible range, and the next header pushes it out when it arrives. `groupSpacing` and `headerItemSpacing` are not pinned with the header; they scroll with the rows. The top `contentPadding` scrolls away with the content and does not lower the pinned header: it pins at the top edge of the list.
 - When you replace the array, an item whose group value changed moves to its new group with an animation, a group whose last item left disappears together with its header, a new group value appears together with its header, and a header whose group only changed in count or content is updated in place. A group with no items does not exist.
 - The key path passed to `by` may be switched while the list is on screen. The groups are rebuilt from the new values. Pass an array ordered for the new key in the same update.
@@ -314,7 +320,7 @@ Rules:
 
 ## Place the list full screen under the bars
 
-When you extend the list under the status bar, navigation bar, or home indicator with `.ignoresSafeArea()`, rows scroll behind the bars. Within the scrolling content, the library adjusts only one thing to the safe area: a pinned group header stops at the bottom edge of the top bar instead of going behind it. It does not add any inset to the start or the end of the content, so the header (or first row) and the footer (or last row) may sit under a bar. You make that room yourself, with `contentPadding` or with the size of your header.
+When you extend the list under the status bar, navigation bar, or home indicator with `.ignoresSafeArea()`, rows scroll behind the bars. Of your items and views in the scrolling content, the library adjusts only one to the safe area: a pinned group header stops at the bottom edge of the top bar instead of going behind it (the displays of paging and pull to refresh are covered below). It does not add any inset to the start or the end of the content, so the header (or first row) and the footer (or last row) may sit under a bar. You make that room yourself, with `contentPadding` or with the size of your header.
 
 ```swift
 struct FullScreenPhotoScreen: View {
@@ -349,7 +355,7 @@ struct FullScreenPhotoScreen: View {
 - Do not expect the first row or the header to move below the bar automatically.
 - The leading and trailing safe areas (landscape) get no special treatment: rows run from edge to edge, under the sensor housing. To keep them clear, extend the list only vertically with `.ignoresSafeArea(edges: .vertical)`.
 - For a list placed normally, inside the safe area, the rules of this section change nothing about how it looks.
-- The displays the library overlays on a list with paging or pull to refresh also respect the safe area (see [paging.md](paging.md)).
+- The displays the library shows on a list with paging or pull to refresh also respect the safe area (see [paging.md](paging.md)).
 - The same holds on Android for a list drawn under the system bars.
 
 ## Know how cells are sized and placed
