@@ -150,6 +150,21 @@ final class KsEdgeInsertionTests: XCTestCase {
             let slide = footerParts.flatMap { animationStarts(of: $0, keyPath: "position") }.map(\.cgPointValue.x).reduce(0, +)
             XCTAssertEqual(slide, 0, accuracy: 0.5, "フッターの中身が横から現れます (\(change.name))")
 
+            // 動いている間も、行への操作が一覧に止められない。iOS 17 では差分のアニメーション自体が行の中身への操作を
+            // 受けないため、行に届くことまでを見る。
+            if let cell = collectionView.visibleCells.first(where: { collectionView.bounds.contains($0.frame) }) {
+                let touched = window.hitTest(cell.convert(CGPoint(x: cell.bounds.midX, y: cell.bounds.midY), to: window), with: nil)
+                XCTAssertFalse(touched == nil || touched === collectionView, "行に触れません (\(change.name))")
+            } else {
+                XCTFail("表示範囲に収まる行がありません (\(change.name))")
+            }
+            // 前からある行は、動きの始めにも重ならない。
+            CATransaction.flush()
+            let spans = drawnSpans(in: collectionView).filter { $0.offset < 50 }
+            for (upper, lower) in zip(spans, spans.dropFirst()) {
+                XCTAssertLessThan(upper.maxY - lower.minY, 2, "\(upper.offset) 番と \(lower.offset) 番の行が重なっています (\(change.name))")
+            }
+
             await KsPagingTestSupport.waitForItems(rows.count, in: controller)
             await KsPagingTestSupport.settleLayout(controller)
             XCTAssertEqual(
@@ -277,6 +292,24 @@ final class KsEdgeInsertionTests: XCTestCase {
             .compactMap { view.layer.animation(forKey: $0) as? CABasicAnimation }
             .filter { $0.keyPath == keyPath && $0.isAdditive }
             .compactMap { $0.fromValue as? NSValue }
+    }
+
+    // 描かれている行の上端と下端 (画面の上端から) を、配列の順に返す。透明な行は除く。
+    private func drawnSpans(in collectionView: UICollectionView) -> [(offset: Int, minY: CGFloat, maxY: CGFloat)] {
+        let top = (collectionView.layer.presentation() ?? collectionView.layer).bounds.minY
+        return collectionView.visibleCells.compactMap { cell in
+            let layer = cell.layer.presentation() ?? cell.layer
+            guard
+                layer.opacity > 0.01,
+                layer.frame.maxY > top, layer.frame.minY < top + collectionView.bounds.height,
+                let indexPath = collectionView.indexPath(for: cell),
+                let offset = ksItemOffset(for: indexPath, in: collectionView)
+            else {
+                return nil
+            }
+            return (offset, layer.frame.minY - top, layer.frame.maxY - top)
+        }
+        .sorted { $0.offset < $1.offset }
     }
 
     private func bottomOffset(in controller: KsCollectionViewController<Row>) -> CGFloat {

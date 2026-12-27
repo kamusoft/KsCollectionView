@@ -1439,15 +1439,33 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         keptContentBottomInUpdate = false
         // 載せたばかりでまだ置かれていない中身は、先に今の枠へ動かさずに置く。
         let previous = visibleHostingViews()
+        let firstPreviousItem = collectionView.indexPathsForVisibleItems.min()
         previous.values.forEach { $0.layoutIfNeeded() }
-        UIView.animate(withDuration: 0.3) {
+        let duration = 0.3
+        // 動いている間も、行の中のボタンなどの操作を受け付ける。
+        UIView.animate(withDuration: duration, delay: 0, options: .allowUserInteraction) {
             self.settle(at: .contentBottom)
         }
-        // 合わせる間に新しく載ったセルと見出しは、置き場まで動かさない。動かすと、中身と区切り線が大きさ 0 から
-        // 広がって見える。中身の View が自分で付けた動きは残すため、それより奥は触らない。
         for (key, view) in visibleHostingViews() where previous[key] !== view {
+            // 合わせる間に新しく載ったセルと見出しは、置き場まで動かさない。動かすと、中身と区切り線が大きさ 0 から
+            // 広がって見える。中身の View が自分で付けた動きは残すため、それより奥は触らない。
             ([view] + view.subviews).forEach { $0.layer.removeAllAnimations() }
+            // UIKit は動きの出発点の範囲にもセルを用意する。前から見えている行より前の行は、行間などが変わると、
+            // まだ前の位置から動いている行に重なるため、動きの間は見せない。
+            if let firstPreviousItem, let indexPath = key.last as? IndexPath, indexPath < firstPreviousItem,
+               isAboveVisibleRect(view.frame) {
+                view.layer.add(Self.hidingAnimation(duration: duration), forKey: nil)
+            }
         }
+    }
+
+    // 動きの間だけ見せない。ビューの透明度は書き換えないので、動きが終われば元に戻る。
+    private static func hidingAnimation(duration: TimeInterval) -> CAAnimation {
+        let animation = CABasicAnimation(keyPath: "opacity")
+        animation.fromValue = 0
+        animation.toValue = 0
+        animation.duration = duration
+        return animation
     }
 
     // 見えているセルと、見出し・ルートのヘッダー / フッターのビュー。種類 (セルは空文字) と位置で引く。
