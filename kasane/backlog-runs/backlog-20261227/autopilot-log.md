@@ -26,3 +26,7 @@
 - 2026-12-27 empty-list-scroll-behavior-parity [点検] 所要 22 分 (最長のワーカー: 独立レビュー 1 回目 6 分)。review-001.md・review-002.md とも APPROVED、verify は対象外 (S 級)。足したテスト 3 件は約 0.5 秒 — 根拠: — / 覆すコスト: — / 記録: —
 - 2026-12-27 ios-live-cell-count-test-flaky [起動] 項目の担当 (レーン 2) — 根拠: — / 覆すコスト: — / 記録: —
 - 2026-12-27 empty-list-scroll-behavior-parity [点検] 統合確認 OK ad7fdc2 (4 系統の合計 8 分 8 秒 / 上限 10 分。iOS 本体 642・iOS Sample 48・Android 本体 552・Android Sample 164 件、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 empty-list-scroll-behavior-parity [起動] 蒸留担当 — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 empty-list-scroll-behavior-parity [見送り] 項目があった一覧が取り直しの途中で 0 件になったときの差は、受け入れるかをオーナーが決めていないため、「受け入れた差」の表に入れず、「決めていない」と概念の文書に書いた。iOS の動きはコードを読んだだけで、0 件になるのと取り直しの終わりが同じ更新で届く場合は、どちらのプラットフォームも確かめていない — 根拠: 蒸留担当の判断 / 覆すコスト: 低 / 記録: kasane/concepts/core/core-model/collection-paging.md
+- 2026-12-27 empty-list-scroll-behavior-parity [申し送り] 利用者向け Skill の追従に足す: `kscollectionview-android` の `paging.md` (ja 344 行目) の「0 件のまま表示が変わったときは位置を保つ」に、取り直しの終わりの例外が無い。en は未確認 — 根拠: 蒸留担当の報告 / 覆すコスト: — / 記録: —
+- 2026-12-27 empty-list-scroll-behavior-parity [点検] 蒸留 OK c028260。概念の文書 3 枚を更新、ADR は無し — 根拠: — / 覆すコスト: — / 記録: archive
