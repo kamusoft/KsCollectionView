@@ -79,3 +79,4 @@
 - 2026-12-27 ios-group-header-height-not-remeasured [発見] `kasane/handbook/cross/test-execution.md` の 68 行目は、`ENABLE_TESTABILITY=YES` を付ければ Release でテストを流せるように読めるが、今はコンパイルできない — 根拠: — / 覆すコスト: — / 記録: —
 - 2026-12-27 ios-group-header-height-not-remeasured [観測] 教訓を 2 件新設、2 件の回数を更新。昇格待ちは `fix-motion-defects-with-numeric-ab-on-device` (5 回) と `measure-the-reported-appearance-not-a-proxy` (4 回) — 根拠: — / 覆すコスト: — / 記録: kasane/lessons/inbox/
 - 2026-12-27 ios-group-header-height-not-remeasured [点検] 蒸留 OK 4807795。概念の文書 2 枚を更新、ADR は無し (core/ADR-0040 は現行照合のファイル名だけ直した) — 根拠: — / 覆すコスト: — / 記録: archive
+- 2026-12-27 — [点検] 受け入れ検証 OK 18b667a (4 系統の合計 8 分 12 秒 / 上限 10 分。iOS 本体 660・iOS Sample 48・Android 本体 552・Android Sample 164 件、失敗 0)。完了条件 2 件とも満たす。見張りの知らせは 0 件 — 根拠: 委任状の完了条件 / 覆すコスト: — / 記録: autopilot-report.md
