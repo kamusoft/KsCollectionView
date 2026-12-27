@@ -16,8 +16,25 @@ Android で、列の最小の幅に `Dp.Unspecified` (NaN) を渡すと (`KsColu
 - リリースビルドの警告は構成の後に出すため、例外で終わる今は警告も出ない見込み (推測)
 - ライブラリの Sample・利用者役に、こうした値を渡す箇所は無い
 
+調査 (ksn-autopilot 2026-12-27、起点 eaae044。修正前のコードに一時的な Robolectric のテストを足して動かした):
+
+| 渡した値 | デバッグビルドの扱い | リリースビルドの扱い |
+|---|---|---|
+| `minItemWidth` が `Dp.Unspecified` | 停止 (`minItemWidth は 0 より大きい値で指定してください: Dp.Unspecified`) | 警告なしで `IllegalArgumentException` (`Provided min size should be larger than zero.`) |
+| `minItemWidth` が無限大 | 1 列で表示 | 1 列で表示 |
+| 4 つの間隔のどれかが `Dp.Unspecified` | 停止せず、0 と同じ配置 | 警告なしで 0 と同じ配置 |
+| 行間・見出しの下の間隔が無限大 | 停止せず、配置が壊れる (項目の位置が約 -21 億 dp) | 同左。警告なし |
+| 列間が無限大 | 停止せず、項目の幅が 0 になる | 同左。警告なし |
+| グループの間隔が無限大 | 停止せず、0 と同じ位置 (次の見出しがすぐ下に来る) | 同左。警告なし |
+
+- 下調べの見立ては、どれも実測と合った。間隔の無限大は、例外ではなく配置の崩れになる
+- 原因の箇所: `KsCollectionView.kt:1265` と `KsPrefetchDeclaration.kt:150` の `minItemWidth.coerceAtLeast(1.dp)` が NaN を残す。後者は、列間が 0 のとき 0 での割り算の例外にもなる。間隔は `KsLayout.kt` の検査 (`< 0.dp`) と実効値 (`coerceAtLeast(0.dp)`) が NaN と無限大を通す
+
 ## 検討した選択肢 (却下案と理由を含む)
 
+- `KsCollectionView.kt` と `KsPrefetchDeclaration.kt` のそれぞれで NaN を 1dp に直す: 採らない。同じ判断が 2 か所に分かれ、表示と先読みの列の幅が食い違いうる
+- iOS と同じく、誤った値を置き換えた layout 値を入口で作って以降に渡す: 採らない。Android には、使う側が読む実効値 (`effectiveRowSpacing` など) がすでにあり、そこを直すほうが触る箇所が少ない
+- 列数の警告の文も iOS に合わせる: 採らない。列数の扱いはこの変更で変わらない
 
 
 ## 決定事項
@@ -28,18 +45,19 @@ Android で、列の最小の幅に `Dp.Unspecified` (NaN) を渡すと (`KsColu
 - 行間・列間・グループの間隔・見出しの下の間隔に、有限でない値 (`Dp.Unspecified`・無限大) を渡したときも不正な入力とする。デバッグビルドで停止、リリースビルドで警告を出して 0 として扱う (iOS と同じ)
 - 今は警告なしで 0 として動いている `Dp.Unspecified` の間隔が、デバッグビルドで停止するようになることを受け入れる
 - `minItemWidth` の無限大は 1 列のまま変えない。`contentPadding` は対象外 (iOS の決定と同じ)
+- 自律決定 (ksn-autopilot、根拠: 優先順 4・2): `minItemWidth` の実効値を `KsLayout.kt` に 1 つ置き、検査と同じ判定を使う。間隔の実効値も同じ形にする
+- 自律決定 (ksn-autopilot、根拠: 優先順 1・2): 間隔と `minItemWidth` の警告の文は iOS と同じにする。間隔は、誤った項目の名前を 1 件の警告にまとめる (今は項目ごとに 1 件)。単位だけ 1dp と書く
+- 自律決定 (ksn-autopilot、根拠: 優先順 1): 公開の説明コメントは、間隔に「0 以上の有限の値」と扱いを書き、`KsColumns.Adaptive` に、0 以下の値と `Dp.Unspecified` の扱い・1dp に満たない値の扱いを足す (iOS と同じ内容)
 - 蒸留時に反映: concepts — `core/styling/collection-layout.md` の不正な値の表と、`android/architecture/compose-wrapper.md` の該当の行
 
 ## ADR 候補 (作成済み: ADR-NNNN / 未起票: ...)
 
+なし (core/ADR-0011 の方針に実装を揃える変更)
+
 ## 未決の論点
 
-対象の決定は「決定事項」にある (起票消化 backlog-20261227)。下は起票時の疑問
-
-- 間隔 (行間・列間・グループの間隔など) に `Dp.Unspecified` や有限でない値を渡したときも、同じように落ちるか。落ちるなら、あわせて検査するか
-- `Dp.Infinity` (今は 1 列になる) を不正な値として扱うか。iOS の扱いに揃えるか
-- 直したら、概念の文書と利用者向け Skill の記述 (追従は `docs-refresh`) も合わせる
+なし。利用者向け Skill の記述 (`kscollectionview-android` の `basics.md` の不正な入力の表とその下の段落) の追従は、オーナーが頼んだときに `docs-refresh` で行う。
 
 ## UI 素材 (ui/references/ の一覧と注釈)
 
-## 変更級の推奨: 未判定 (暫定 S。Android の検査の窓口だけに触れる見込み)
+## 変更級の推奨: S (検査と実効値の窓口だけに触れる。公開 API の形は変えず、方針は core/ADR-0011 のまま)
