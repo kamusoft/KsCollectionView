@@ -13,3 +13,7 @@
 - 2026-12-27 android-unspecified-min-item-width-crash [点検] 所要 23 分 (最長のワーカー: 独立レビュー 14 分)。review-001.md は APPROVED (指摘 0 件)、verify は対象外 (S 級)。足したテスト 2 件の時間は正味 1 秒未満の見込み — 根拠: — / 覆すコスト: — / 記録: —
 - 2026-12-27 android-unspecified-min-item-width-crash [点検] 統合確認 OK 011a9e1 (4 系統の合計 8 分 14 秒 / 上限 10 分。iOS 本体 642・iOS Sample 48・Android 本体 549・Android Sample 164 件、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
 - 2026-12-27 empty-list-scroll-behavior-parity [起動] 項目の担当 (レーン 2) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 android-unspecified-min-item-width-crash [起動] 蒸留担当 — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 android-unspecified-min-item-width-crash [見送り] 警告の文を iOS と同じにしたことと、間隔の警告を 1 件にまとめたことは、コードから読めるため概念の文書に書かない — 根拠: 蒸留担当の判断 / 覆すコスト: 低 / 記録: archive の exploration.md
+- 2026-12-27 android-unspecified-min-item-width-crash [見送り] `kasane/concepts/android/architecture/compose-wrapper.md` の分割 (提案)。散文が約 11,400 字で、分割を検討する目安の 10,000 字を超えている (この change より前から) — 根拠: 蒸留担当の提案 / 覆すコスト: 低 / 記録: —
+- 2026-12-27 android-unspecified-min-item-width-crash [点検] 蒸留 OK 5382aa2。概念の文書 2 枚を更新、ADR は無し — 根拠: — / 覆すコスト: — / 記録: archive
