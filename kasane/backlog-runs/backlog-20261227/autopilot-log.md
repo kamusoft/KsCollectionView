@@ -72,3 +72,10 @@
 - 2026-12-27 ios-group-header-height-not-remeasured [観測] 差分の適用が行う入力の正規化 (重複 ID の後勝ち) を、適用前に同じ配列を使う処理が通していなかった。相方のレビューだけが見つけた — 根拠: — / 覆すコスト: — / 記録: second-opinion-code-002.md
 - 2026-12-27 ios-group-header-height-not-remeasured [点検] 所要 110 分 (最長のワーカー: 再レビュー 14 分)。review-001.md は CHANGES_REQUESTED、002・003 は APPROVED、verify-001.md は VALID (Scenario 21 件)、相方レビューは提案 1 回・コード 3 回。iOS 本体は 27.0・17.5 とも 660 件成功。足したテスト 17 件は 17.2 秒 — 根拠: — / 覆すコスト: — / 記録: —
 - 2026-12-27 ios-group-header-height-not-remeasured [点検] 統合確認 OK 95116d5 (4 系統の合計 8 分 42 秒 / 上限 10 分。iOS 本体 660・iOS Sample 48・Android 本体 552・Android Sample 164 件、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 ios-group-header-height-not-remeasured [起動] 蒸留担当 — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 ios-group-header-height-not-remeasured [見送り] core/ADR-0040 の現行照合の行に、グループの見出しの中央寄せを `UIHostingConfiguration` の標準の置き方が行うという古い記述が残っている (今は `KsSupplementaryPlacement` が置く)。決定とは食い違わない — 根拠: 蒸留担当の報告 / 覆すコスト: 低 / 記録: kasane/decisions/core/0040-center-narrow-content.md
+- 2026-12-27 ios-group-header-height-not-remeasured [見送り] `collection-engine.md` の分割 (提案)。散文が約 20,500 字になった — 根拠: 蒸留担当の提案 / 覆すコスト: 低 / 記録: —
+- 2026-12-27 ios-group-header-height-not-remeasured [申し送り] 利用者向け Skill の追従が要る: `kscollectionview-ios` の `layout.md` (ja・en とも 241 行目) の「グループの見出しは高さの変化に追従しないので、高さの変わる見出しは使わないで」が誤りになった — 根拠: 蒸留担当の報告 / 覆すコスト: — / 記録: —
+- 2026-12-27 ios-group-header-height-not-remeasured [発見] `kasane/handbook/cross/test-execution.md` の 68 行目は、`ENABLE_TESTABILITY=YES` を付ければ Release でテストを流せるように読めるが、今はコンパイルできない — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 ios-group-header-height-not-remeasured [観測] 教訓を 2 件新設、2 件の回数を更新。昇格待ちは `fix-motion-defects-with-numeric-ab-on-device` (5 回) と `measure-the-reported-appearance-not-a-proxy` (4 回) — 根拠: — / 覆すコスト: — / 記録: kasane/lessons/inbox/
+- 2026-12-27 ios-group-header-height-not-remeasured [点検] 蒸留 OK 4807795。概念の文書 2 枚を更新、ADR は無し (core/ADR-0040 は現行照合のファイル名だけ直した) — 根拠: — / 覆すコスト: — / 記録: archive
