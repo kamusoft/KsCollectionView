@@ -71,3 +71,4 @@
 - 2026-12-27 ios-group-header-height-not-remeasured [観測] 組み合わせの表に「縮んで別の見出しが新しく見える」が無く、独立レビューで見つかった — 根拠: — / 覆すコスト: — / 記録: review-001.md
 - 2026-12-27 ios-group-header-height-not-remeasured [観測] 差分の適用が行う入力の正規化 (重複 ID の後勝ち) を、適用前に同じ配列を使う処理が通していなかった。相方のレビューだけが見つけた — 根拠: — / 覆すコスト: — / 記録: second-opinion-code-002.md
 - 2026-12-27 ios-group-header-height-not-remeasured [点検] 所要 110 分 (最長のワーカー: 再レビュー 14 分)。review-001.md は CHANGES_REQUESTED、002・003 は APPROVED、verify-001.md は VALID (Scenario 21 件)、相方レビューは提案 1 回・コード 3 回。iOS 本体は 27.0・17.5 とも 660 件成功。足したテスト 17 件は 17.2 秒 — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 ios-group-header-height-not-remeasured [点検] 統合確認 OK 95116d5 (4 系統の合計 8 分 42 秒 / 上限 10 分。iOS 本体 660・iOS Sample 48・Android 本体 552・Android Sample 164 件、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
