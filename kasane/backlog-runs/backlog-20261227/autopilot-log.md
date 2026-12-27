@@ -52,3 +52,4 @@
 - 2026-12-27 ios-live-cell-count-test-flaky [起動] 蒸留担当 — 根拠: — / 覆すコスト: — / 記録: —
 - 2026-12-27 ios-live-cell-count-test-flaky [見送り] 原因が特定できていないため、2,000 件になった原因や対処は長命層に書かない。期限切れの扱いは `kasane/handbook/cross/test-execution.md` に既にある — 根拠: 蒸留担当の判断 / 覆すコスト: 低 / 記録: archive の exploration.md
 - 2026-12-27 ios-live-cell-count-test-flaky [点検] 蒸留 OK 9a0dd64。長命層の変更は無し — 根拠: — / 覆すコスト: — / 記録: archive
+- 2026-12-27 ios-append-stops-short-of-end [点検] 統合確認 OK 61a2fbd (4 系統の合計 8 分 36 秒 / 上限 10 分。iOS 本体 643・iOS Sample 48・Android 本体 552・Android Sample 164 件、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
