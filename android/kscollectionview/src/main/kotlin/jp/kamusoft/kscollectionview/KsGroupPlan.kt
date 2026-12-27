@@ -339,7 +339,7 @@ internal class KsGroupRows(
  */
 internal class KsGroupSpacing(val row: Dp, val headerItem: Dp, val group: Dp) {
     internal companion object {
-        /** layout 値から、実際に使う (負の指定を 0 にした) 間隔を作る。 */
+        /** layout 値から、実際に使う (誤った指定を 0 にした) 間隔を作る。 */
         fun of(layout: KsLayout): KsGroupSpacing = KsGroupSpacing(
             row = layout.effectiveRowSpacing,
             headerItem = layout.effectiveHeaderItemSpacing,

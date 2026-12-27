@@ -1262,6 +1262,6 @@ private fun resolveGridCells(layout: KsLayout, isPortrait: Boolean): GridCells =
     is KsLayout.List -> GridCells.Fixed(1)
     is KsLayout.Grid -> when (val columns = layout.columns) {
         is KsColumns.Fixed -> GridCells.Fixed(columns.resolveCount(isPortrait))
-        is KsColumns.Adaptive -> GridCells.Adaptive(columns.minItemWidth.coerceAtLeast(1.dp))
+        is KsColumns.Adaptive -> GridCells.Adaptive(columns.effectiveMinItemWidth)
     }
 }

@@ -541,20 +541,43 @@ internal class KsCollectionViewGroupingTest {
         }
     }
 
-    /** 負の間隔は release ビルドでは 0 として表示を継続し、警告ログを出す。 */
+    /** 負の間隔と有限でない間隔は、release ビルドでは 0 として表示を継続し、警告ログを出す。 */
     @Test
-    fun negativeGroupSpacingIsZeroInRelease() {
+    fun invalidSpacingsAreZeroInRelease() {
         KsDiagnostics.debugOverride = false
+        // list と grid では警告の文が違うため、交互に差し替えると layout 値ごとに警告が出る。
+        val layouts = listOf((-4).dp, Dp.Unspecified, Dp.Infinity).flatMap { value ->
+            listOf(
+                KsLayout.List(rowSpacing = value, groupSpacing = value, headerItemSpacing = value),
+                KsLayout.Grid(
+                    columns = KsColumns.Fixed(2),
+                    rowSpacing = value,
+                    columnSpacing = value,
+                    groupSpacing = value,
+                    headerItemSpacing = value,
+                ),
+            )
+        }
+        var layout by mutableStateOf<KsLayout>(KsLayout.List(rowSpacing = 8.dp))
+        setGroupedContent(foods("果物" to 3, "野菜" to 1), layoutProvider = { layout })
 
-        setGroupedContent(
-            foods("果物" to 2, "野菜" to 2),
-            layout = KsLayout.List(groupSpacing = (-4).dp, headerItemSpacing = (-4).dp),
-        )
+        for (invalid in layouts) {
+            ShadowLog.clear()
+            layout = invalid
+            composeTestRule.waitForIdle()
 
-        assertNear(bottomOf("果物-1"), topOf("header-野菜"), "グループ間の間隔は 0")
-        assertNear(bottomOf("header-果物"), topOf("果物-0"), "見出しの下の間隔は 0")
-        assertWarned("groupSpacing")
-        assertWarned("headerItemSpacing")
+            assertNear(bottomOf("header-果物"), topOf("果物-0"), "見出しの下の間隔は 0 ($invalid)")
+            assertNear(bottomOf("果物-1"), topOf("果物-2"), "行間は 0 ($invalid)")
+            assertNear(bottomOf("果物-2"), topOf("header-野菜"), "グループ間の間隔は 0 ($invalid)")
+            if (invalid is KsLayout.Grid) {
+                assertNear(containerWidth / 2, widthOf("果物-0"), "列間は 0 ($invalid)")
+                assertNear(containerWidth / 2, leftOf("果物-1"), "列間は 0 ($invalid)")
+                assertWarned("columnSpacing")
+            }
+            assertWarned("rowSpacing")
+            assertWarned("groupSpacing")
+            assertWarned("headerItemSpacing")
+        }
     }
 
     // ---- 区切り線 ----
@@ -1081,6 +1104,7 @@ internal class KsCollectionViewGroupingTest {
         items: List<Food> = emptyList(),
         itemsProvider: (() -> List<Food>)? = null,
         layout: KsLayout = KsLayout.List,
+        layoutProvider: (() -> KsLayout)? = null,
         withHeader: Boolean = true,
         pinned: Boolean = true,
         rootHeader: Boolean = false,
@@ -1094,7 +1118,7 @@ internal class KsCollectionViewGroupingTest {
                 KsCollectionView(
                     items = itemsProvider?.invoke() ?: items,
                     key = { it.id },
-                    layout = layout,
+                    layout = layoutProvider?.invoke() ?: layout,
                     modifier = Modifier.background(Color.White).testTag(CollectionTag),
                     header = if (rootHeader) {
                         { Box(Modifier.fillMaxWidth().height(40.dp).testTag("root-header")) }
