@@ -1,9 +1,6 @@
-# セカンドオピニオン (提案) 001 — ios-group-header-height-not-remeasured
-
-相方: codex (ksn-reviewer)。2026-12-27。対象は、直す前の proposal / specs / tasks / exploration。
-
-## 相方の応答
-
+# セカンドオピニオン: ios-group-header-height-not-remeasured (spec-001)
+**相方**: codex (ksn-reviewer) / **label**: so-spec-ios-group-header-height-001 / **日付**: 2026-12-27 / **対象**: 提案一式 (直す前の版)
+---
 **判定：Major の修正後に着手。** 末尾への追加と固定見出しの位置に関する条件が、accepted ADR と両立しないケースがあります。また、差分適用前に見出しを更新する方針には、消える見出しや塊の切り替わりを扱う規則が必要です。
 
 提案の4文書を、コミット `ded65d8` の既存コード・テストおよび指定された概念文書・ADR と照合しました。以下の `spec.md` は対象変更の `specs/collection-layout/spec.md` を指します。

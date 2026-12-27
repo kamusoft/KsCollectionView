@@ -143,6 +143,9 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     private(set) var groupHeaderRemeasureCount = 0
     // 更新の最初に、ルートのヘッダーか見出しの高さを確定させている間か。
     private var isSettlingHeaders = false
+    // 見出しの高さを確定させている間に作る見出しの、次の構成と配列での中身。セクションの番号で引く。次の配列に
+    // 無いグループでは nil を返し、前の中身のまま残させる。
+    private var settlingGroupHeaderContent: ((Int) -> AnyView?)?
     // 引っ張って取り直しの処理を呼んだ回数。
     private(set) var pullRefreshCount = 0
     // 引っ張って始めた今回の取り直しの間に、差し替えと同時に先頭を表示したか。表示していなければ、取り直しを
@@ -336,12 +339,12 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             attachesReorderAccessibility != Self.attachesReorderAccessibility(configuration)
         attachesReorderAccessibility = Self.attachesReorderAccessibility(configuration)
         // グループの見出しは項目のテンプレートと同じ条件で内容を作り直す (ios/ADR-0006、ios/ADR-0008)。
-        // 取り出し方が差し替わった更新では、ここで作り直すと表示中の (古いグループの) 見出しに新しい
-        // 取り出し方の値が入り、消えていく間に新しいグループの名前が出る。このため差分の適用の側
-        // (適用の完了時、または適用しない場合はその場) で新しい構成に合わせて作り直す。
-        let groupHeadersShrank = !groupValueSourceChanged && settleVisibleGroupHeaders(
+        // 取り出し方が差し替わった更新では、新しい取り出し方でも同じ値のグループの見出しだけを新しくする。消えていく
+        // 見出しに新しいグループの名前は入れない。
+        let groupHeadersShrank = settleVisibleGroupHeaders(
             for: configuration,
             rebuildsContent: rebuildsVisibleCellContent || groupHeaderLayoutChanged,
+            groupValueSourceChanged: groupValueSourceChanged,
             wasAtContentBottom: wasAtContentBottom
         )
         // 表示形態だけでなく行間・列間・内側余白の差し替えでも要素の位置が動くため、
@@ -907,6 +910,10 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // グループの見出しに、そのグループのグループの値と項目で内容を設定する。塊に割れたグループでは、
     // どの塊の見出しにも同じ内容を設定する。
     private func configureGroupHeader(_ view: KsHostingSupplementaryView, section: Int) {
+        if let content = settlingGroupHeaderContent?(section) {
+            configureGroupHeader(view, content: content)
+            return
+        }
         let items = appliedGroupItems(containingSection: section)
         guard let header = configuration.grouping?.header, let first = items.first else {
             view.clear()
@@ -1063,11 +1070,10 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     private func settleVisibleGroupHeaders(
         for next: KsCollectionConfiguration<Item>,
         rebuildsContent: Bool,
+        groupValueSourceChanged: Bool,
         wasAtContentBottom: Bool
     ) -> Bool {
-        let itemsChanged = next.items != appliedItems
         guard
-            rebuildsContent || itemsChanged,
             configuration.grouping?.header != nil,
             let grouping = next.grouping,
             let header = grouping.header,
@@ -1075,37 +1081,50 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         else {
             return false
         }
-        let nextGroups = itemsChanged
+        let regroups = groupValueSourceChanged || next.items != appliedItems
+        guard rebuildsContent || regroups else { return false }
+        let nextGroups = regroups
             ? KsGroupChunkTable.make(
                 groupValues: next.items.map(grouping.value),
                 itemCount: next.items.count,
                 chunkSize: next.items.count
             ).groups
             : []
-        func nextItems(section: Int) -> [Item] {
-            guard itemsChanged else { return appliedGroupItems(containingSection: section) }
+        // 縮むと、下のグループの見出しがレイアウトの途中で新しく見える。それも初めから次の中身で作らせる。
+        var settledSections: Set<Int> = []
+        settlingGroupHeaderContent = { [unowned self] section in
+            settledSections.insert(section)
+            guard regroups else {
+                let items = appliedGroupItems(containingSection: section)
+                return items.first.map { header($0, items) }
+            }
             let group = appliedChunkTable.group(containingSection: section)
-            return nextGroups.first { $0.value == group?.value && $0.occurrence == group?.occurrence }
-                .map { Array(next.items[$0.itemRange]) } ?? []
+            guard let nextGroup = nextGroups.first(where: {
+                $0.value == group?.value && $0.occurrence == group?.occurrence
+            }) else {
+                return nil
+            }
+            let items = Array(next.items[nextGroup.itemRange])
+            return items.first.map { header($0, items) }
         }
         isSettlingHeaders = true
-        defer { isSettlingHeaders = false }
-        var configured: Set<ObjectIdentifier> = []
+        defer {
+            isSettlingHeaders = false
+            settlingGroupHeaderContent = nil
+        }
         var shrank = false
-        // 縮むと下のグループの見出しが新しく見えることがあるため、見えている見出しがすべて新しくなるまで続ける。
-        // 上限は、レイアウトが落ち着かないときに繰り返しを終えるためのもの。
-        for _ in 0..<4 {
-            let headers = visibleGroupHeaders().filter { configured.insert(ObjectIdentifier($0.view)).inserted }
-            for (section, view) in headers {
-                let items = nextItems(section: section)
-                guard let first = items.first else { continue }
-                configureGroupHeader(view, content: header(first, items))
-            }
+        // 作り直されずに残っていたビューが見えることもあるため、次の中身になっていない見出しが無くなるまで続ける。
+        while true {
+            let headers = visibleGroupHeaders().filter { !settledSections.contains($0.section) }
             guard !headers.isEmpty else { break }
+            for (section, view) in headers {
+                guard let content = settlingGroupHeaderContent?(section) else { continue }
+                configureGroupHeader(view, content: content)
+            }
             let change = resizeVisibleGroupHeaders()
             guard change.isResized else { break }
             collectionView.layoutIfNeeded()
-            guard change.shrank else { break }
+            guard change.shrank else { continue }
             shrank = true
             if wasAtContentBottom {
                 returnToContentBottomIfBeyond()

@@ -42,6 +42,34 @@ final class KsGroupHeaderHeightTests: XCTestCase {
         }
     }
 
+    func test縮んで新しく見えた見出しも同じ更新で新しい内容と高さになる() async {
+        // 固定しない見出しが表示範囲の上へ出てビューが使い回される条件と、縮んだ分だけ次々に見出しが現れる条件。
+        let cases: [(pinned: Bool, rows: Int, from: CGFloat, to: CGFloat, offset: CGFloat)] = [
+            (false, 3, 100, 40, 60), (true, 1, 200, 44, 0), (false, 1, 200, 44, 0),
+        ]
+        for (pinned, count, from, to, offset) in cases {
+            func configuration(_ height: CGFloat) -> KsCollectionConfiguration<KsPagingRow> {
+                makeConfiguration(Array(repeating: count, count: 40), pinned: pinned) { group, _ in
+                    KsPagingLabeledView(label: "\(group) \(height)", height: height)
+                }
+            }
+            let label = "固定 \(pinned) / \(count) 行 / \(from) → \(to)"
+            let controller = Controller(configuration: configuration(from))
+            let window = Support.show(controller, size: Self.size)
+            defer { window.isHidden = true }
+            await Support.waitForItems(count * 40, in: controller)
+            Support.scroll(controller, to: offset)
+
+            controller.update(configuration: configuration(to))
+            assertHeaders(to, in: controller, label)
+            XCTAssertEqual(
+                headerViews(in: controller).map { Support.probeLabels(in: $0) },
+                visibleHeaderSections(in: controller).map { ["\($0) \(to)"] },
+                "前の内容の見出しが残っています (\(label))"
+            )
+        }
+    }
+
     func test表示範囲の上に出た固定しない見出しの高さが変わっても見えている行を保つ() async {
         for keepsView in [false, true] {
             let controller = makeController(Self.small, header: 40, pinned: false)
@@ -274,13 +302,23 @@ final class KsGroupHeaderHeightTests: XCTestCase {
             // 動きの始めにも行が重ならず、行への操作が一覧に止められない。
             CATransaction.flush()
             let frames = collectionView.visibleCells.compactMap { $0.layer.presentation()?.frame }.sorted { $0.minY < $1.minY }
+            XCTAssertGreaterThan(frames.count, 5, "見比べる行がありません (\(name))")
             for (upper, lower) in zip(frames, frames.dropFirst()) {
                 XCTAssertLessThan(upper.maxY - lower.minY, 2, "行が重なっています (\(name))")
             }
-            for cell in collectionView.visibleCells where collectionView.bounds.contains(cell.frame) {
-                let touched = window.hitTest(cell.convert(CGPoint(x: cell.bounds.midX, y: cell.bounds.midY), to: window), with: nil)
-                XCTAssertFalse(touched == nil || touched === collectionView, "行に触れません (\(name))")
+            // 動きの間は、行の置き場に別の行や見出しが重なって見えていることがある。
+            let touched = collectionView.visibleCells.filter { collectionView.bounds.contains($0.frame) }.map { cell in
+                window.hitTest(cell.convert(CGPoint(x: cell.bounds.midX, y: cell.bounds.midY), to: window), with: nil)
             }
+            func isInside(_ view: UIView?, _ containers: [UIView]) -> Bool {
+                view.map { view in containers.contains { view.isDescendant(of: $0) } } ?? false
+            }
+            let rowsTouched = touched.filter { isInside($0, collectionView.visibleCells) }
+            XCTAssertGreaterThan(rowsTouched.count, touched.count / 2, "行に触れません (\(name))")
+            XCTAssertTrue(
+                touched.allSatisfy { isInside($0, collectionView.visibleCells + headerViews(in: controller)) },
+                "行への操作が一覧に止められています (\(name))"
+            )
 
             await Support.waitForItems(next.count, in: controller)
             await Support.settleLayout(controller)
@@ -340,29 +378,45 @@ final class KsGroupHeaderHeightTests: XCTestCase {
         XCTAssertEqual(probe.loadMoreCount, 0, "途中の配置で次ページを要求しています")
     }
 
-    func testグループの削除と同時に高さが変わっても見出しに別のグループの内容が入らない() async {
-        func configuration(_ rows: [KsPagingRow], _ height: CGFloat) -> KsCollectionConfiguration<KsPagingRow> {
-            makeConfiguration(rows: rows, layout: .list, pinned: true, top: 0) { group, _ in
-                KsPagingLabeledView(label: "\(group) \(height)", height: height)
+    func test残るグループの見出しは動きの始めに新しくなり消える見出しには別のグループの内容が入らない() async {
+        func configuration(
+            _ rows: [KsPagingRow],
+            by group: KeyPath<KsPagingRow, Int> = \.group,
+            _ height: CGFloat
+        ) -> KsCollectionConfiguration<KsPagingRow> {
+            makeConfiguration(rows: rows, layout: .list, by: group, pinned: true, top: 0) { group, items in
+                KsPagingLabeledView(label: "\(group) \(items.count) \(height)", height: height)
             }
         }
         let rows = Self.rows([3, 8, 30])
-        let controller = Controller(configuration: configuration(rows, 40))
-        let window = Support.show(controller, size: Self.size)
-        defer { window.isHidden = true }
-        await Support.waitForItems(41, in: controller)
-        XCTAssertEqual(visibleHeaderSections(in: controller), [0, 1, 2])
-        let views = headerViews(in: controller)
+        // 1 つ目は先頭のグループの項目の削除。2 つ目は配列を変えずに、2 番目のグループが先頭と 1 つになる取り出し方への差し替え。
+        let cases: [(name: String, next: KsCollectionConfiguration<KsPagingRow>, start: [[String]], end: [[String]])] = [
+            (
+                "グループの削除", configuration(rows.filter { $0.group != 0 }, 100),
+                [["0 3 40.0"], ["1 8 100.0"], ["2 30 100.0"]], [["1 8 100.0"], ["2 30 100.0"]]
+            ),
+            (
+                "取り出し方の差し替え", configuration(rows, by: \.groupMergingFirstTwo, 100),
+                [["0 11 100.0"], ["1 8 40.0"], ["2 30 100.0"]], [["0 11 100.0"], ["2 30 100.0"]]
+            ),
+        ]
+        for (name, next, start, end) in cases {
+            let controller = Controller(configuration: configuration(rows, 40))
+            let window = Support.show(controller, size: Self.size)
+            defer { window.isHidden = true }
+            await Support.waitForItems(41, in: controller)
+            let views = headerViews(in: controller)
+            XCTAssertEqual(views.count, 3)
 
-        controller.update(configuration: configuration(rows.filter { $0.group != 0 }, 100))
-        // 差分の動きの始め。消える見出しは前の内容のまま、残る見出しは自分のグループの新しい内容になっている。
-        controller.collectionView.layoutIfNeeded()
-        XCTAssertEqual(views.map { Support.probeLabels(in: $0) }, [["0 40.0"], ["1 100.0"], ["2 100.0"]])
+            controller.update(configuration: next)
+            controller.collectionView.layoutIfNeeded()
+            XCTAssertEqual(views.map { Support.probeLabels(in: $0) }, start, "動きの始め (\(name))")
 
-        await Support.waitForItems(38, in: controller)
-        await Support.settleLayout(controller)
-        assertHeaders(100, in: controller, "削除の後")
-        XCTAssertEqual(headerViews(in: controller).map { Support.probeLabels(in: $0) }, [["1 100.0"], ["2 100.0"]])
+            await Support.waitUntil("差分の適用の終わり (\(name))", value: { controller.isApplyingSnapshot }) { !$0 }
+            await Support.settleLayout(controller)
+            assertHeaders(100, in: controller, name)
+            XCTAssertEqual(headerViews(in: controller).map { Support.probeLabels(in: $0) }, end, "落ち着いた後 (\(name))")
+        }
     }
 
     func test固定しない見出しは余白が変わる更新でも中身の高さになる() async {
@@ -473,6 +527,7 @@ final class KsGroupHeaderHeightTests: XCTestCase {
     private func makeConfiguration<Header: View>(
         rows: [KsPagingRow],
         layout: KsCollectionLayout,
+        by group: KeyPath<KsPagingRow, Int> = \.group,
         pinned: Bool,
         top: CGFloat,
         @ViewBuilder header: @escaping (Int, [KsPagingRow]) -> Header
@@ -484,7 +539,7 @@ final class KsGroupHeaderHeightTests: XCTestCase {
         ) { row in
             KsPagingFixedView(text: "\(row.id)", height: Self.rowHeight)
         }
-        .groups(by: \.group, pinnedHeaders: pinned, header: header)
+        .groups(by: group, pinnedHeaders: pinned, header: header)
         .configuration
         configuration.showsSeparators = false
         return configuration
@@ -603,6 +658,11 @@ final class KsGroupHeaderHeightTests: XCTestCase {
             .filter { $0.keyPath == keyPath && $0.isAdditive }
             .compactMap { $0.fromValue as? NSValue }
     }
+}
+
+private extension KsPagingRow {
+    // 0 番と 1 番のグループを 1 つにする、別の取り出し方。
+    var groupMergingFirstTwo: Int { group == 1 ? 0 : group }
 }
 
 // 一覧の更新を通さずに見出しの高さを変えるためのモデル。
