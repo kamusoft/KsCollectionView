@@ -38,3 +38,8 @@
 - 2026-12-28 short-list-append-jumps-to-end [見送り] 概念の文書の分割 (提案)。散文が `collection-engine.md` は約 21,200 字、`compose-wrapper.md` は約 12,000 字で、目安の 10,000 字を超えている (どちらもこの変更より前から) — 根拠: 蒸留担当の提案 / 覆すコスト: 低 / 記録: —
 - 2026-12-28 short-list-append-jumps-to-end [点検] 蒸留 OK bc96cbb。概念の文書 4 枚を更新、ADR 1 件 — 根拠: — / 覆すコスト: — / 記録: archive
 - 2026-12-28 ios-pinned-header-jitters-on-append [起動] 項目の担当 (レーン 1) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-pinned-header-jitters-on-append [決定] 画面で再現したので直し、末尾へ表示位置を動かした直後に、見えている固定の見出しの上端も同じアニメーションの中で合わせる形にした — 根拠: 優先順の 1・4、「対象」の前倒しの判断 / 覆すコスト: 低 (1 change の中で閉じる) / 記録: exploration.md
+- 2026-12-28 ios-pinned-header-jitters-on-append [決定] 直す範囲は末尾に留める更新だけにし、取り直しで先頭へ送る更新には当てない — 根拠: 優先順の 1 / 覆すコスト: 低 (条件 1 つ) / 記録: exploration.md の「検討した選択肢」
+- 2026-12-28 ios-pinned-header-jitters-on-append [申し送り] スクロール性能の体感ゲートは未判定。スクロールの毎フレームの処理には触れておらず、足した処理は末尾に留める差し替え 1 回につき、見えている見出しを動かすだけ。確かめ方は、グループ化の画面を実機でフリックする — 根拠: 委任状の「このプロジェクトの方針」 / 覆すコスト: 低 / 記録: exploration.md
+- 2026-12-28 ios-rows-overlap-on-append-with-padding-change [申し送り] 行間・余白も同時に変わる更新には、別の原因の見出しのずれが残っている。ios-pinned-header-jitters-on-append の後の最大のずれ (iOS 27.0 / 17.5): 行間 0 → 6 と 1 件 62 / 59pt、行間 6 → 0 と不揃いな行 3 件 62 / 59pt (どちらも、見出しが動きの始めに安全領域の分だけ上から出発する)、下の余白 50 → 120pt と不揃いな行 3 件 568 / 554pt (表示位置そのものが遠くから動き始める)、下の余白 50 → 120pt と 44pt の行 1 件 0 / 0 — 根拠: 担当の報告 / 覆すコスト: — / 記録: evidence/runtime-check.md
+- 2026-12-28 ios-pinned-header-jitters-on-append [点検] 所要 30 分。review-001.md は APPROVED (指摘 0 件)、verify は対象外 (S 級)。iOS 17.5 でも本体の 666 件が成功。足したテストは既存の表に 1 条件で、約 1.8 秒伸びた (見積もり)。実機と iOS 18〜26 は確かめていない — 根拠: — / 覆すコスト: — / 記録: —
