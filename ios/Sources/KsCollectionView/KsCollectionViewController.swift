@@ -2698,7 +2698,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         completion: @escaping () -> Void
     ) {
         applyingSnapshotCount += 1
-        let apply = { [weak self] in
+        let apply: @MainActor () -> Void = { [weak self] in
             guard let self else { return }
             if let alignment, let aligned = alignedReorderSnapshot(moving: alignment.identifier, to: alignment.indexPath) {
                 dataSource.apply(aligned, animatingDifferences: false)
