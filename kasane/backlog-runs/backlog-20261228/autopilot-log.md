@@ -72,3 +72,4 @@
 - 2026-12-28 ios-prefetched-cell-content-refresh [決定] 足すテストは本体の単体テスト 2 件だけにし、Sample の UI テストは足さない — 根拠: 優先順の 1 (足すテストは条件を絞る方針) / 覆すコスト: 低 / 記録: exploration.md の決定事項
 - 2026-12-28 ios-prefetched-cell-content-refresh [申し送り] スクロール性能の体感ゲートは未判定。親の状態を変えた直後に送ると、待っていた 9 行前後が画面に入るときに 1 回ずつ作り直される。確かめ方は、基準機 (iPhone 11 相当) の Release 構成で「大量件数」の画面をフリックし、あわせて状態を切り替えた直後のフリックも見る。Sample の既存の画面に「全選択」のような切り替えは無い — 根拠: 委任状の「このプロジェクトの方針」 / 覆すコスト: 低 / 記録: exploration.md・evidence/runtime-check.md
 - 2026-12-28 ios-prefetched-cell-content-refresh [点検] 所要 37 分。review-001.md は APPROVED (指摘 0 件)、verify は対象外 (S 級)。再現: 古い行が見えた回数は修正前 36 回中 36 回、修正後 0 回 (iOS 27.0・17.5)。iOS 17.5 でも本体の 670 件が成功。足したテストは 2 件で約 0.1 秒。実機は確かめていない — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-prefetched-cell-content-refresh [点検] 統合確認 OK be856a8 (4 系統の合計 8 分 9 秒 / 上限 10 分。iOS 本体 670・iOS Sample 48・Android 本体 558・Android Sample 164 件、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
