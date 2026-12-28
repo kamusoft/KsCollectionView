@@ -371,9 +371,10 @@ final class KsEdgeInsertionTests: XCTestCase {
                 added: (0..<12).map { $0.isMultiple(of: 3) ? 330 : 30 }, layout: .grid(columns: .fixed(3))
             ),
             ShortListAppend(name: "最後の項目だけ低い行", initial: [100, 100], added: [1_300, 50], layout: .grid(columns: .fixed(2))),
+            // 実際は 1,140pt。画面の外の見出しを推定の高さで数えると、収まると誤る。
             ShortListAppend(
-                name: "1 件ずつのグループ", initial: Array(repeating: 120, count: 12), added: Array(repeating: 120, count: 10),
-                layout: .grid(columns: .fixed(4)), addsGroup: true, addedGroupSize: 1
+                name: "高い見出しの 1 件ずつのグループ", initial: Array(repeating: 100, count: 12), added: Array(repeating: 30, count: 6),
+                layout: .grid(columns: .fixed(4)), addsGroup: true, addedGroupSize: 1, headerHeight: 160
             ),
             ShortListAppend(name: "前からある行より高い行", initial: [44], added: Array(repeating: 200, count: 8)),
             ShortListAppend(name: "1 画面より高い 1 件", initial: [100, 100], added: [1_300]),

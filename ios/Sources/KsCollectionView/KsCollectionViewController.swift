@@ -1461,8 +1461,8 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // 末尾に足した分の縦の長さが、一覧の枠の高さに収まるか。前からある最後の行の下端から、足した最後の行の下端
     // までを数える。
     //
-    // この時点で測られているのは、先頭を表示したままで見える行だけである。残りの行は推定の高さで置かれていて、推定は
-    // 前からある行の高さに引きずられるため、足した行のうち測られたものの平均の高さに置き換えて数える。
+    // この時点で測られているのは、先頭を表示したままで見える行と見出しだけである。残りは推定の高さで置かれているため、
+    // 足したもののうち測られたものの平均の高さに置き換えて数える。項目の行と見出しは高さが違うことが多いため、別に数える。
     private func appendedItemsFitViewport(from start: Int) -> Bool {
         // 行はグループごとに行頭から始まる。
         let columnCount = max(1, resolvedColumnCount ?? 1)
@@ -1489,7 +1489,33 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             let average = measured.reduce(0, +) / CGFloat(measured.count)
             height += CGFloat(appendedRows.count - measured.count) * (average - last.height)
         }
+        height += hiddenGroupHeaderCorrection(from: start)
         return height <= collectionView.bounds.height
+    }
+
+    // 足したグループの見出しのうち、まだ見えていないものを、見えている見出しの平均の高さに置き換えたときの差。
+    private func hiddenGroupHeaderCorrection(from start: Int) -> CGFloat {
+        guard configuration.grouping?.header != nil, let layout = compositionalLayout else { return 0 }
+        let visibleBottom = collectionView.bounds.maxY
+        var hidden: [CGFloat] = []
+        var measuredAppended: [CGFloat] = []
+        var measuredPrevious: [CGFloat] = []
+        for group in appliedChunkTable.groups {
+            guard let frame = layout.unadjustedGroupHeaderAttributes(section: group.sectionRange.lowerBound)?.frame else {
+                continue
+            }
+            if group.itemRange.lowerBound < start {
+                measuredPrevious.append(frame.height)
+            } else if frame.minY < visibleBottom {
+                measuredAppended.append(frame.height)
+            } else {
+                hidden.append(frame.height)
+            }
+        }
+        let measured = measuredAppended.isEmpty ? measuredPrevious : measuredAppended
+        guard !measured.isEmpty else { return 0 }
+        let average = measured.reduce(0, +) / CGFloat(measured.count)
+        return hidden.reduce(0) { $0 + average - $1 }
     }
 
     // 1 つの行に並ぶ項目を囲む枠。
