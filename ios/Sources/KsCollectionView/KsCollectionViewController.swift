@@ -143,6 +143,9 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     private(set) var groupHeaderRemeasureCount = 0
     // 差分の適用より先に、見出しなどの高さか、レイアウトの変化を確定させている間か。
     private var isSettlingBeforeApply = false
+    // レイアウトの変化を差分の適用より先に確定させている間の、適用で消える項目。新しく載るセルの中身と見出しを、
+    // この項目では作らない。
+    private var vanishingIdentifiers: Set<KsItemIdentifier> = []
     // 見出しの高さを確定させている間に作る見出しの、次の構成と配列での中身。セクションの番号で引く。次の配列に
     // 無いグループでは nil を返し、前の中身のまま残させる。
     private var settlingGroupHeaderContent: ((Int) -> AnyView?)?
@@ -596,21 +599,25 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // 先読みの幅をピクセルへ解くための、現在の表示領域の寸法。列の幅はレイアウトが列数を決めるのと
     // 同じ規則 (表示領域の大きさ・内側余白・列の間隔) で求める。
     func prefetchMetrics() -> KsPrefetchMetrics {
-        let insets = collectionView.adjustedContentInset
-        let bounds = collectionView.bounds.size
-        let container = CGSize(
-            width: bounds.width - insets.left - insets.right,
-            height: bounds.height - insets.top - insets.bottom
-        )
         let padding = configuration.contentPadding
         let columnWidth = KsLayoutMetrics.columnWidth(
             for: configuration.layout,
-            containerSize: container,
+            containerSize: layoutContainerSize,
             horizontalPadding: padding.leading + padding.trailing
         )
         // 画面に載る前は表示倍率が決まっていない (0) ことがある。その間は 1 として解く。
         let scale = traitCollection.displayScale
         return KsPrefetchMetrics(columnWidth: columnWidth, displayScale: scale > 0 ? scale : 1)
+    }
+
+    // 行を並べる領域の大きさ。
+    private var layoutContainerSize: CGSize {
+        let insets = collectionView.adjustedContentInset
+        let bounds = collectionView.bounds.size
+        return CGSize(
+            width: bounds.width - insets.left - insets.right,
+            height: bounds.height - insets.top - insets.bottom
+        )
     }
 
     private func configureCollectionView() {
@@ -761,6 +768,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             [weak self] cell, indexPath, identifier in
             guard
                 let self,
+                !vanishingIdentifiers.contains(identifier),
                 let item = itemsByID[identifier.value]
             else {
                 // 当てる中身が無いときは、再利用されたセルに前の項目の中身を残さない。
@@ -951,7 +959,9 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         else {
             return []
         }
-        return appliedIdentifiers[range].compactMap { itemsByID[$0.value] }
+        return appliedIdentifiers[range]
+            .filter { !vanishingIdentifiers.contains($0) }
+            .compactMap { itemsByID[$0.value] }
     }
 
     // 中身の内側の状態だけで高さが変わったときも、枠を測り直させる。
@@ -1686,8 +1696,11 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         }
     }
 
-    // 次の構成への更新で、末尾に項目が入り、表示範囲を末尾に留めることになるか。動かして見せない差し替えは除く。
-    // 前の配列の項目に次の構成のテンプレートが無い更新も除く (前の配列のまま次の構成で行を作れないため)。
+    // 次の構成への更新で、末尾に項目が入り、表示範囲を末尾に留めることになるか。前の配列のまま次の構成の
+    // レイアウトを確定させてよい更新だけを対象にし、次のものは除く。
+    //
+    // - 動かして見せない差し替えと、列数が変わる更新。行の組み合わせが変わり、塊の件数も変わりうる
+    // - 残る項目の前の値に合うテンプレートが、次の構成に無い更新
     private func appendsAtKeptBottom(
         _ next: KsCollectionConfiguration<Item>,
         precedingPagingState: KsPagingState?,
@@ -1699,19 +1712,34 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             !isCommandScrolling,
             !appliedIdentifiers.isEmpty,
             currentChunkSize() == appliedChunkSize,
+            columnCount(for: next) == columnCount(for: configuration),
             let last = next.items.last,
-            itemsByID[next.id(last)] == nil,
-            itemsByID.values.allSatisfy({ next.registry.contains(next.templateKey($0)) })
+            itemsByID[next.id(last)] == nil
         else {
             return false
         }
-        return edgeToKeep(
+        let nextIdentifiers = next.items.map { KsItemIdentifier(next.id($0)) }
+        let hasTemplates = Set(appliedIdentifiers).intersection(nextIdentifiers).allSatisfy { identifier in
+            itemsByID[identifier.value].map { next.registry.contains(next.templateKey($0)) } ?? false
+        }
+        return hasTemplates && edgeToKeep(
             previous: appliedIdentifiers,
-            next: next.items.map { KsItemIdentifier(next.id($0)) },
+            next: nextIdentifiers,
             precedingPagingState: precedingPagingState,
             wasAtContentTop: wasAtContentTop,
             wasAtContentBottom: wasAtContentBottom
         ) == .bottom
+    }
+
+    // 今の表示領域で、構成の列数。レイアウトを解かずに求める。
+    private func columnCount(for configuration: KsCollectionConfiguration<Item>) -> Int {
+        guard case let .grid(columns) = configuration.layout.kind else { return 1 }
+        return KsLayoutMetrics.columnCount(
+            for: columns,
+            containerSize: layoutContainerSize,
+            horizontalPadding: configuration.contentPadding.leading + configuration.contentPadding.trailing,
+            columnSpacing: configuration.layout.columnSpacing
+        )
     }
 
     // 表示範囲に見えている項目と、その上端の、表示範囲の上端からの距離。並びの順。
@@ -1745,8 +1773,12 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         // 前の配列のままの配置で次ページ要求を判定しない。判定は更新の最後に行う。
         isSettlingBeforeApply = true
         defer { isSettlingBeforeApply = false }
-        // 前の配列の行が新しく見えることもあるため、今の構成のキーでのセル登録を先に用意する。
+        // 前の配列の行が新しく見えることもあるため、今の構成のキーでのセル登録を先に用意する。消える項目では、
+        // 今の構成のテンプレートを呼ばない (新しい状態を項目の ID で引く中身は、消えた項目を扱えない)。
         itemsByID.values.forEach { _ = registration(for: configuration.templateKey($0)) }
+        vanishingIdentifiers = Set(appliedIdentifiers)
+            .subtracting(configuration.items.map { KsItemIdentifier(configuration.id($0)) })
+        defer { vanishingIdentifiers = [] }
         UIView.performWithoutAnimation {
             if rebuildsRootSupplementaryViews {
                 rebuildVisibleRootSupplementaryViews(ofKinds: [KsSupplementaryKind.rootHeader, KsSupplementaryKind.rootFooter])

@@ -177,6 +177,76 @@ final class KsEdgeInsertionTests: XCTestCase {
         }
     }
 
+    // adaptive の列数は余白でも変わる。列数が変わると塊の件数も変わりうるが、末尾への挿入で末尾に留まるのは同じ。
+    func test余白で列数が変わる更新でも末尾への挿入は新しい末尾に着く() async {
+        func configuration(count: Int, sidePadding: CGFloat) -> KsCollectionConfiguration<KsPagingRow> {
+            KsCollectionView(
+                (0..<count).map { KsPagingRow(id: $0) },
+                layout: .grid(columns: .adaptive(minItemWidth: 125)),
+                contentPadding: EdgeInsets(top: 0, leading: sidePadding, bottom: 0, trailing: sidePadding)
+            ) { row in
+                KsPagingFixedView(text: "\(row.id)", height: Self.rowHeight)
+            }
+            .configuration
+        }
+        let controller = KsCollectionViewController(configuration: configuration(count: 60, sidePadding: 0))
+        let window = show(controller)
+        defer { window.isHidden = true }
+        await KsPagingTestSupport.waitForItems(60, in: controller)
+        await KsPagingTestSupport.scrollToBottom(controller)
+
+        controller.update(configuration: configuration(count: 63, sidePadding: 30))
+        await KsPagingTestSupport.waitForItems(63, in: controller)
+        await KsPagingTestSupport.settleLayout(controller)
+
+        XCTAssertEqual(
+            controller.collectionView.contentOffset.y,
+            KsPagingTestSupport.bottomOffset(in: controller),
+            accuracy: 3,
+            "末尾に留まっていません"
+        )
+    }
+
+    // 余白の変化は、末尾への挿入より先に前の配列のまま確定する。その間に画面へ近づく、消える項目の行を、新しい
+    // テンプレートで作らない。新しい状態を項目の ID で引くテンプレートは、消えた項目を扱えない。
+    func test余白と項目の削除が重なる末尾への挿入では消える項目でテンプレートを呼ばない() async {
+        func configuration(
+            ids: [Int],
+            bottomPadding: CGFloat,
+            onTemplate: @escaping (Int) -> Void
+        ) -> KsCollectionConfiguration<KsPagingRow> {
+            KsCollectionView(
+                ids.map { KsPagingRow(id: $0) },
+                contentPadding: EdgeInsets(top: 0, leading: 0, bottom: bottomPadding, trailing: 0)
+            ) { row in
+                let _ = onTemplate(row.id)
+                KsPagingFixedView(text: "\(row.id)", height: Self.rowHeight)
+            }
+            .configuration
+        }
+        let controller = KsCollectionViewController(
+            configuration: configuration(ids: Array(0..<50), bottomPadding: 300, onTemplate: { _ in })
+        )
+        let window = show(controller)
+        defer { window.isHidden = true }
+        await KsPagingTestSupport.waitForItems(50, in: controller)
+        await KsPagingTestSupport.scrollToBottom(controller)
+        let firstVisible = controller.collectionView.indexPathsForVisibleItems.map(\.item).min() ?? 0
+        let removed = (firstVisible - 5)..<firstVisible
+
+        var calledIDs: Set<Int> = []
+        controller.update(
+            configuration: configuration(
+                ids: (0..<53).filter { !removed.contains($0) },
+                bottomPadding: 0,
+                onTemplate: { calledIDs.insert($0) }
+            )
+        )
+
+        XCTAssertFalse(calledIDs.isEmpty, "前提: 新しいテンプレートで行を作っている")
+        XCTAssertTrue(calledIDs.isDisjoint(with: removed), "消える項目でテンプレートを呼びました: \(calledIDs.intersection(removed).sorted())")
+    }
+
     // 端を表示していないときの末尾への挿入は、表示範囲を動かさない (既定の位置の保ち方のまま)。
     func test端を表示していないときの末尾への挿入では表示範囲を動かさない() async {
         let shape = Self.shapes[0]
