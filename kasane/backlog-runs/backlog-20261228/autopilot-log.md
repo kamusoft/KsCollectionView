@@ -44,3 +44,8 @@
 - 2026-12-28 ios-rows-overlap-on-append-with-padding-change [申し送り] 行間・余白も同時に変わる更新には、別の原因の見出しのずれが残っている。ios-pinned-header-jitters-on-append の後の最大のずれ (iOS 27.0 / 17.5): 行間 0 → 6 と 1 件 62 / 59pt、行間 6 → 0 と不揃いな行 3 件 62 / 59pt (どちらも、見出しが動きの始めに安全領域の分だけ上から出発する)、下の余白 50 → 120pt と不揃いな行 3 件 568 / 554pt (表示位置そのものが遠くから動き始める)、下の余白 50 → 120pt と 44pt の行 1 件 0 / 0 — 根拠: 担当の報告 / 覆すコスト: — / 記録: evidence/runtime-check.md
 - 2026-12-28 ios-pinned-header-jitters-on-append [点検] 所要 30 分。review-001.md は APPROVED (指摘 0 件)、verify は対象外 (S 級)。iOS 17.5 でも本体の 666 件が成功。足したテストは既存の表に 1 条件で、約 1.8 秒伸びた (見積もり)。実機と iOS 18〜26 は確かめていない — 根拠: — / 覆すコスト: — / 記録: —
 - 2026-12-28 ios-pinned-header-jitters-on-append [点検] 統合確認 OK c516840 (4 系統の合計 8 分 41 秒 / 上限 10 分。iOS 本体 666・iOS Sample 48・Android 本体 558・Android Sample 164 件、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-pinned-header-jitters-on-append [起動] 蒸留担当 — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-pinned-header-jitters-on-append [点検] 蒸留 OK 497679b。概念の文書 1 枚を更新、ADR は無し — 根拠: — / 覆すコスト: — / 記録: archive
+- 2026-12-28 ios-pinned-header-jitters-on-append [観測] 昇格待ちの教訓 `fix-motion-defects-with-numeric-ab-on-device` が 6 回になった — 根拠: 蒸留担当の報告 / 覆すコスト: — / 記録: kasane/lessons/inbox
+- 2026-12-28 ios-rows-overlap-on-append-with-padding-change [申し送り] 行間か余白も変わる追加での固定中の見出しのずれを、`collection-engine.md` の「分かっている限界」の表に書いた (行間で約 60pt、下の余白と不揃いな行で 500pt 以上)。直しで値が変わったら、行の重なりの行に加えてこの行も書き換える — 根拠: 蒸留担当の報告 / 覆すコスト: — / 記録: collection-engine.md
+- 2026-12-28 ios-rows-overlap-on-append-with-padding-change [起動] 項目の担当 (レーン 1) — 根拠: — / 覆すコスト: — / 記録: —
