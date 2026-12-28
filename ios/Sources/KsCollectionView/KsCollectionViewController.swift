@@ -190,6 +190,9 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // 読み上げの移動操作の付け直しの世代。配列・スイッチ・判定が変わりうる更新のたびに進め、可視セルの操作を
     // 求め直させる。
     private(set) var reorderAccessibilityGeneration = 0
+    // セルの中身の世代。テンプレートを呼び直す更新のたびに進め、画面外で待つ間に中身が古くなったセルを、表示に
+    // 入る時点で見分ける。
+    private var contentGeneration = 0
     // セルの中身に読み上げの移動操作の部品を付けるか。並べ替えを付けて文言を渡した構成でだけ付け、並べ替えを
     // 使わない一覧・文言を渡さない一覧の中身には付けない (部品の組み立ては表示に入る項目ごとに走るため)。
     // スイッチの状態では付け外しせず、無効の間は操作を空にする。付け外しは中身の作り直しを伴い、切り替えの
@@ -371,6 +374,9 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         let settlesLayoutBeforeAppending = !previousRowPositions.isEmpty
 
         self.configuration = configuration
+        if rebuildsVisibleCellContent {
+            contentGeneration &+= 1
+        }
         syncReorderInteraction()
 
         if previousController !== configuration.scrollController {
@@ -770,7 +776,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
                 cell.contentConfiguration = nil
                 return
             }
-            applyContent(to: cell, item: item, at: indexPath)
+            applyContent(to: cell, item: item, itemID: identifier.value, at: indexPath)
         }
         registrations[key] = registration
         return registration
@@ -791,9 +797,10 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         #endif
     }
 
-    private func applyContent(to cell: KsHostingCell, item: Item, at indexPath: IndexPath) {
+    private func applyContent(to cell: KsHostingCell, item: Item, itemID: AnyHashable, at indexPath: IndexPath) {
         let key = configuration.templateKey(item)
         let content = configuration.registry.content(for: key, item: item)
+        cell.contentOrigin = (itemID, contentGeneration)
         // 内容を適用したセルの計測だけを推定高さに数えるため、content と対で設定する
         // (受け口は prepareForReuse で解除される)。
         cell.onMeasuredSize = { [weak self] size, original in
@@ -1221,7 +1228,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     }
 
     // 可視セルを現在の構成 (テンプレート・位置依存の表示・タッチ時の背景色) で作り直す。
-    // 画面外のセルは表示されるときに最新の構成で作られるため対象にしない。
+    // 先に組み立てられて画面外で待つセルは、表示に入る時点で作り直す (`rebuildContentIfOutdated`)。
     // `rebuildingContent` が false のときはテンプレートのクロージャを呼び直さず、
     // 位置依存の表示とタッチ時の背景色だけを現在の構成に揃える。
     private func reconfigureVisibleCells(rebuildingContent: Bool = true) {
@@ -1235,10 +1242,27 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             }
             if rebuildingContent {
                 _ = registration(for: configuration.templateKey(item))
-                applyContent(to: cell, item: item, at: indexPath)
+                applyContent(to: cell, item: item, itemID: identifier, at: indexPath)
             }
             configure(cell: cell, at: indexPath)
         }
+    }
+
+    // 中身を作った後にテンプレートを呼び直す更新が届いていたら、中身を現在の構成で作り直す。
+    // UIKit は、次に出そうなセルを先に組み立て、画面から出たばかりのセルも手元に残す。画面外で待つセルには
+    // 可視セルの作り直しが届かず、表示に入るときもセルの生成を通らないため、古い中身のまま見えてしまう
+    // (ios/ADR-0006、ios/ADR-0008)。
+    // 項目は、位置ではなくセルが中身を作った ID で引く。並べ替えや差分の適用の途中では、位置から引いた項目が
+    // セルの見せている項目と食い違うことがある。
+    private func rebuildContentIfOutdated(of cell: KsHostingCell, at indexPath: IndexPath) {
+        guard
+            let origin = cell.contentOrigin,
+            origin.generation != contentGeneration,
+            let item = itemsByID[origin.itemID]
+        else {
+            return
+        }
+        applyContent(to: cell, item: item, itemID: origin.itemID, at: indexPath)
     }
 
     private func apply(
@@ -1319,7 +1343,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         let positionsChanged = identifiers != currentIdentifiers
         // 観測する値が変わった更新では、内容が同値のまま残る可視セルもテンプレートを呼び直す (ios/ADR-0008)。
         // 配列の変化と同時に届いた場合に、既存のセルが古い観測値のまま取り残されるのを防ぐ。
-        // 画面外のセルは表示されるときに最新の構成で作られるため対象にしない。
+        // 先に組み立てられて画面外で待つセルは、表示に入る時点で作り直す (`rebuildContentIfOutdated`)。
         let survivingVisibleIdentifiers: Set<KsItemIdentifier>
         if rebuildingSurvivingVisibleCellContent {
             let newIdentifiers = Set(identifiers)
@@ -3503,16 +3527,18 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         return !cell.lastHitWasInteractive && handlesItemTouch
     }
 
-    // セルが表示に入る時点で、位置依存の表示とタッチ時の背景色を現在の構成に揃える。
+    // セルが表示に入る時点で、テンプレートの中身・位置依存の表示・タッチ時の背景色を現在の構成に揃える。
     // 先行して組み立てられたセルは、表示に入るときにセルの生成を通らず、画面外にある間の構成の差し替えは
     // 可視セルだけを対象にする揃え直しでは届かない。レイアウト確定の揃え直しは区切り線を出す構成に
-    // 限っているため、構成を問わずここで揃える。色が変わっていなければセル側で書き込みを省く。
+    // 限っているため、構成を問わずここで揃える。スクロール中に通るため、中身は古くなったセルだけを作り直し、
+    // 色が変わっていなければセル側で書き込みを省く。
     override func collectionView(
         _ collectionView: UICollectionView,
         willDisplay cell: UICollectionViewCell,
         forItemAt indexPath: IndexPath
     ) {
         guard let cell = cell as? KsHostingCell else { return }
+        rebuildContentIfOutdated(of: cell, at: indexPath)
         configure(cell: cell, at: indexPath)
     }
 

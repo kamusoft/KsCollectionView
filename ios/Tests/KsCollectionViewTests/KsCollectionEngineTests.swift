@@ -2255,6 +2255,84 @@ final class KsCollectionEngineTests: XCTestCase {
         XCTAssertEqual(staleCell.bottomSeparatorColor, UIColor.systemPink)
     }
 
+    func test表示前に中身が古くなったセルは表示に入る時点で1回だけ作り直す() async {
+        let builds = BuildRecorder()
+        var configuration = makeConfiguration(
+            items: (0..<3).map { Item(id: $0, title: "項目 \($0)") }
+        ) { item in
+            let _ = builds.record(item.id)
+            Text(item.title)
+        }
+        configuration.observedValue = AnyHashable(0)
+        let controller = KsCollectionViewController(configuration: configuration)
+        let window = show(controller: controller, size: CGSize(width: 390, height: 844))
+        defer { window.isHidden = true }
+        await waitForVisibleItemCount(3, in: controller)
+
+        // 先行して組み立てられ、更新の間は画面外にあったセルの代わり (上のテストと同じ理由で、表示に入る時点の
+        // デリゲート呼び出しを直接行う)。
+        let waitingCell = KsHostingCell(frame: CGRect(x: 0, y: 0, width: 390, height: 44))
+        waitingCell.contentOrigin = tryUnwrapCell(controller, item: 1).contentOrigin
+        func displayWaitingCell() {
+            controller.collectionView(
+                controller.collectionView,
+                willDisplay: waitingCell,
+                forItemAt: ksIndexPath(forItemOffset: 1, in: controller.collectionView)
+            )
+        }
+
+        // テンプレートを呼び直さない更新の後は、作ってある中身のまま表示する。
+        configuration.touchFeedbackColor = .systemRed
+        controller.update(configuration: configuration)
+        var buildsBeforeDisplay = builds.counts
+        displayWaitingCell()
+        XCTAssertEqual(builds.counts, buildsBeforeDisplay)
+
+        // 観測する値が変わった更新の後は、最初に表示に入る時点でだけ作り直す。
+        configuration.observedValue = AnyHashable(1)
+        controller.update(configuration: configuration)
+        buildsBeforeDisplay = builds.counts
+        displayWaitingCell()
+        displayWaitingCell()
+        XCTAssertEqual(builds.counts[1], (buildsBeforeDisplay[1] ?? 0) + 1)
+        XCTAssertNotNil(waitingCell.contentConfiguration)
+    }
+
+    func test観測する値を渡していなければ配列の変更で古くなったセルも表示に入る時点で作り直す() async {
+        let builds = BuildRecorder()
+        var configuration = makeConfiguration(
+            items: (0..<3).map { Item(id: $0, title: "項目 \($0)") }
+        ) { item in
+            let _ = builds.record(item.id)
+            Text(item.title)
+        }
+        let controller = KsCollectionViewController(configuration: configuration)
+        let window = show(controller: controller, size: CGSize(width: 390, height: 844))
+        defer { window.isHidden = true }
+        await waitForVisibleItemCount(3, in: controller)
+        let cell = tryUnwrapCell(controller, item: 0)
+
+        // 観測する値を渡していない一覧の配列の変更は、残る項目のセルを作り直さない (ios/ADR-0008)。
+        configuration.items.append(Item(id: 3, title: "項目 3"))
+        controller.update(configuration: configuration)
+        await settleAtStart(itemCount: 4, in: controller)
+        let buildsBeforeDisplay = builds.counts
+
+        // 先頭に項目が入る途中のように、渡された位置の項目とセルの項目が違っていても、セルの項目で作り直す。
+        controller.collectionView(
+            controller.collectionView,
+            willDisplay: cell,
+            forItemAt: ksIndexPath(forItemOffset: 1, in: controller.collectionView)
+        )
+
+        XCTAssertEqual(builds.counts[0], (buildsBeforeDisplay[0] ?? 0) + 1)
+        XCTAssertEqual(builds.counts[1], buildsBeforeDisplay[1])
+
+        // 再利用に回ったセルは、前の項目の中身を作り直さない。
+        cell.prepareForReuse()
+        XCTAssertNil(cell.contentOrigin)
+    }
+
     #if DEBUG
     // 色の書き込み回数と揃え直しの回数は debug ビルドにだけ載るため、これらのテストも debug 構成でだけ実行する。
     func test同じ構成で揃え直しても既定のタッチ色と区切り線の色を書き直さない() async {
