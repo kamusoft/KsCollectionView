@@ -50,3 +50,4 @@
 - 2026-12-28 ios-rows-overlap-on-append-with-padding-change [申し送り] 行間か余白も変わる追加での固定中の見出しのずれを、`collection-engine.md` の「分かっている限界」の表に書いた (行間で約 60pt、下の余白と不揃いな行で 500pt 以上)。直しで値が変わったら、行の重なりの行に加えてこの行も書き換える — 根拠: 蒸留担当の報告 / 覆すコスト: — / 記録: collection-engine.md
 - 2026-12-28 ios-rows-overlap-on-append-with-padding-change [起動] 項目の担当 (レーン 1) — 根拠: — / 覆すコスト: — / 記録: —
 - 2026-12-28 ios-rows-overlap-on-append-with-padding-change [点検] 見張り: 独立レビュー 2 周目 20 分 — 続行: 条件を変えたテストを iOS 27.0 と 17.5 で流して待っていて、同じ確認の繰り返しではない — 根拠: 見張り / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-rows-overlap-on-append-with-padding-change [決定] 項目が消える更新を直しの対象から外し、3 周目のレビューに出す (停止報告の案 A)。外した更新は起点と同じ動きに戻し、残る重なりは「分かっている限界」に書く。3 周目で、直しの仕組みを足さないと解けない Major が残れば保留にする — 根拠: 優先順の 4 (コードが減り、起票の場面は直ったまま)・レビューの上限 3 周の内 / 覆すコスト: 低 (1 change の中で閉じる) / 記録: exploration.md・deviation.md
