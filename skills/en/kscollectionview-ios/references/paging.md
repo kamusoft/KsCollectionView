@@ -327,7 +327,7 @@ How the position is chosen when the array of a list with paging is replaced, in 
 | State just before the replacement | Position |
 |---|---|
 | `.refreshing`, and the list has received an update in that state | The start of the content is shown, wherever the list was scrolled |
-| `.endReached` | If the end was visible and items are added at the end, the list stays at the end |
+| `.endReached` | If the end was visible and items are added at the end, the list stays at the end. In a list whose whole content fits on the screen, it stays at the end only when the added part fits on one screen, and otherwise stays at the start (see "Update the list by replacing the array" in [basics.md](basics.md)) |
 | `.idle`, `.appending`, `.failed` | The list keeps its position; a new page appears below. It does not stick to the end, because that would immediately trigger the next request |
 
 When items arrive in a list that had none, the first row of this table that applies decides the position:
