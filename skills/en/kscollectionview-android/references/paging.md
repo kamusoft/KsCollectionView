@@ -46,7 +46,7 @@ The state is a `KsPagingState`, an enum. You set it; the library reacts to it.
 | State | What the library does |
 |---|---|
 | `Idle` | Calls `onLoadMore` when the user is near the end. With no items at all, calls it right away: this is the first load |
-| `Appending` | Does not ask. Shows the "loading the next page" display at the bottom when there are items, or the "first loading" display in the middle when there are none. Pull to refresh is not accepted |
+| `Appending` | Does not ask. Shows the "loading the next page" display at the bottom when there are items, or the "first loading" display in place of the items when there are none. Pull to refresh is not accepted |
 | `Refreshing` | Does not ask. With no items, shows the "first loading" display. Once the list has been composed in this state, the next replacement of the array is shown from the start of the content ("Reload from your own code" explains the condition) |
 | `Failed` | Does not ask by itself. Asks only when the user triggers the retry action |
 | `EndReached` | Never asks |
@@ -59,7 +59,7 @@ itemsAfterLastVisible <= ceil(threshold * visibleItemCount)
 
 - `itemsAfterLastVisible` is the number of items in the array after the last item that is on screen, and `visibleItemCount` is the number of items on screen.
 - `threshold` is a `Float`. Its unit is screens and its default is `1f`: the next page is requested when about one screen of items remains. `0f` requests it when the last item comes on screen. A negative or non-finite threshold is invalid input (see [basics.md](basics.md)).
-- Only items are counted, not group headers, the header, or the footer. Counting items rather than rows makes the timing the same for lists and grids.
+- Only items are counted, not group headers, the header, or the footer. Counting items rather than rows (horizontal lines of cells) makes the timing the same for lists and grids.
 - The condition is checked again on scrolling, when the array or the state changes, when the threshold changes, when the size of the list changes, and when `onLoadMore` returns. So when one page does not fill the screen, the library keeps asking, without any scrolling, until enough items remain.
 - After asking once, the library does not ask again until two things have happened: `onLoadMore` has returned, and the list has been recomposed with a state or an array that is different from what it was at the request. This is what prevents double requests. A state that goes `Idle`, `Appending`, and back to `Idle` counts as changed, because the list saw `Appending` in between, even when the array is the same; this is why a model that returns an empty page and stays `Idle` is asked again and again.
 - `onLoadMore` is `suspend () -> Unit` and is called on the main thread. The library does not catch what it throws: an exception other than cancellation propagates like any uncaught coroutine exception and normally crashes the app. Catch failures inside your model and express them as `Failed`. The same holds for `onRefresh`. (On iOS the corresponding callbacks cannot throw.)
@@ -164,6 +164,8 @@ class FeedModel(private val service: PostService) {
 | If a load must not be cancelled when the list goes away, launch it in a scope owned by the model (`viewModelScope`, for example) | `onLoadMore` and `onRefresh` run in coroutines tied to the list and are cancelled with it (see the last section) |
 | Keep the items of a group together across pages. If the next page starts with the group value the previous page ended with, that group simply grows; keeping the overall order valid is up to you | The same group value appears at two separate places, which is invalid input (see [layout.md](layout.md)) |
 
+Where to keep the model: create one `FeedModel` in something that outlives the screen being recreated, such as a property of a `ViewModel` (`val feed = FeedModel(service)`), and pass it to the screen. A model held with `remember` is created anew after a rotation or when you come back to the screen in Navigation Compose: the loaded pages are gone, the first page is loaded again, and the saved scroll position may not come back. `ViewModel` belongs to AndroidX Lifecycle, not to this library; declare and create it as its documentation says.
+
 After a failed refresh the example returns to `Idle` when the state before it was `Appending` or `Refreshing`: that earlier load has been discarded by the generation check, so going back to `Appending` would leave the list stuck.
 
 ## Show the loading, failure, end, and empty displays
@@ -244,13 +246,29 @@ Where they appear:
 |---|---|
 | Loading the next page | Overlaid at the bottom center of the visible range, 8 dp above the bottom system bar. It does not scroll; items pass behind it. It fades in and out |
 | Next page failed, end of list | After the last item and before the footer, as part of the scrolling content. They get the full width of the content inside the horizontal `contentPadding` (all columns in a grid), and your composable is centered horizontally in it |
-| First loading, failed with no items, empty | Overlaid in the middle of the visible range (excluding the top and bottom system bars), in place of the items. The header and footer are still shown when there are no items; if they overlap, this display is in front |
+| First loading, failed with no items, empty | In place of the items, between the header and the footer, as part of the scrolling content (see below) |
+
+The three no-items displays use the full width of the list, not narrowed by the start and end `contentPadding`. Where they sit depends on whether the header, the display, and the footer fit in the visible range together:
+
+| The list has | When everything fits (the list does not scroll) | When it does not fit (scroll to see all) |
+|---|---|---|
+| Neither header nor footer | The middle of the area between the top and bottom system bars, regardless of `contentPadding` | From the top edge |
+| A header (with or without a footer) | The middle of the space from the bottom of the header to the top of the footer, or to the bottom edge without a footer | Right below the header |
+| Only a footer | The middle of the space from the top edge to the top of the footer | From the top edge |
+
+- An "edge" here is where the system bar or the `contentPadding` of that side ends, whichever reaches further. The space used for centering never includes a system bar.
+- When everything fits, the footer moves down to the bottom of the visible range (above the bottom `contentPadding`). When it does not fit, the footer follows the display.
+- With a header taller than the visible range, the display is not visible until the user scrolls. Do not rely on it being seen at once on such a screen.
+- A state with nothing to show (`Idle`, or a failure or empty display you did not supply) takes no space, so the footer sits right below the header. A display for which you pass an empty lambda still counts as shown.
+- With neither header nor footer, if the top and bottom `contentPadding` together are taller than the list, the list can be scrolled and the display moves with it.
+- A display with `Modifier.fillMaxSize()` fills the remaining height: what is left of the visible range after the header, the footer, the top and bottom `contentPadding`, and, on a side without a header or footer, the part of the system bar that reaches past that padding. With neither header nor footer it is the height between the system bars.
+- A display that contains `BoxWithConstraints`, `LazyColumn`, or another composable that decides its content after receiving its size is limited to the remaining height (to the height between the system bars when less than half of that remains). Let taller content scroll inside the display.
 
 Touches:
 
 - The default "loading the next page" display does not take touches; the items under it can be tapped.
 - A "loading the next page" display that you supply takes the taps within its bounds, even if it contains no button or other control, so the items under it cannot be tapped there. A drag that starts on it still scrolls the list.
-- Controls inside the three no-items displays (the retry button) work even where the display overlaps the header or footer.
+- Controls inside the three no-items displays (the retry button) and controls in the header and footer can all be used. While one of these displays is shown, the list can still be scrolled and pulled to refresh.
 
 ## Add pull to refresh
 
@@ -296,7 +314,7 @@ fun RefreshableFeedScreen(model: FeedModel, modifier: Modifier = Modifier) {
 
 What the library guarantees:
 
-- The indicator is the Material 3 pull-to-refresh indicator. It is shown from the pull until `onRefresh` returns. On a list with paging it also stays while the state is `Refreshing`, for models whose function returns at once and sets the state later.
+- The indicator is the Material 3 pull-to-refresh indicator. It is shown from the pull until `onRefresh` returns. On a list with paging it also stays while the state is `Refreshing`, for models whose function sets the state to `Refreshing` and returns at once, finishing the refresh later.
 - An array replaced while the pull-initiated refresh is in progress is shown from the start of the content, however fast the fetch is and whatever the state was. This also holds on a list without paging.
 - A pull is not accepted while the state is `Appending` or while `onLoadMore` is running. This keeps a late page from being appended after the refreshed list. A pull is accepted while your own code is refreshing (state `Refreshing`); the `generation` check of the example then discards the older result.
 - Setting the state to `Refreshing` without a pull does not show the indicator.
@@ -304,15 +322,26 @@ What the library guarantees:
 Rules:
 
 - When the refresh fails and items are on screen, put the state back instead of setting `Failed`, and show your own notice, as `refreshFailed` does above (the notice of the example stays until the next refresh starts; dismiss yours as your design needs). With no items, `Failed` is right: the "failed with no items" display appears.
-- If the user scrolls down while the indicator is showing and the refresh then fails with the array unchanged, the list stays where the user scrolled. On iOS the list goes back to the start in that case.
+- On a list with items, if the user scrolls down while the indicator is showing and the refresh then fails with the array unchanged, the list stays where the user scrolled. On iOS the list goes back to the start in that case.
 
 How the position is chosen when the array of a list with paging is replaced, in general:
 
 | State just before the replacement | Position |
 |---|---|
 | `Refreshing`, and the list has been composed in that state | The start of the content is shown, wherever the list was scrolled |
-| `EndReached` | If the end was visible and items are added at the end, the list stays at the end |
+| `EndReached` | If the end was visible and items are added at the end, the list stays at the end. In a list whose whole content fits on the screen, it stays at the end only when the added part fits on one screen, and otherwise stays at the start (see "Update the list by replacing the array" in [basics.md](basics.md)) |
 | `Idle`, `Appending`, `Failed` | The list keeps its position; a new page appears below. It does not stick to the end, because that would immediately trigger the next request |
+
+When items arrive in a list that had none, the first row of this table that applies decides the position:
+
+| Just before the items arrived | Position |
+|---|---|
+| A pull-initiated refresh was in progress, or the state was `Refreshing` | The start of the content |
+| The start of the content was visible | It stays at the start |
+| The state was `EndReached` and the end was visible | The end of the content |
+| None of the above | The list keeps its position, and the items appear where the display was. A retry pressed below a tall header does not jump to the start |
+
+When the items go away again, or the display changes while there are none, the list keeps its scroll position; it moves only to the new end if the content becomes too short. However, when a list with no items is refreshed and ends with no items, the start of the content is shown, whether the refresh succeeded or failed. This applies to a pull-initiated refresh (also on a list without paging) and to your own refresh that sets the state to `Refreshing`. For your own refresh, the list must have been composed once in the `Refreshing` state.
 
 ## Reload from your own code
 
@@ -382,12 +411,12 @@ fun TintedFeedScreen(model: FeedModel, modifier: Modifier = Modifier) {
 
 ## Place a paged list full screen under the bars
 
-When the list extends under the system bars in an edge-to-edge activity (see [layout.md](layout.md)), the three kinds of display that the library overlays respect the bars. They are not part of the content, so `contentPadding` does not move them.
+When the list extends under the system bars in an edge-to-edge activity (see [layout.md](layout.md)), the three kinds of display that the library shows respect the bars. The pull-to-refresh indicator and the "loading the next page" display are overlaid on the list, so `contentPadding` does not move them; the no-items displays are part of the content.
 
-| Overlay | Position |
+| Display | Position |
 |---|---|
 | Pull-to-refresh indicator | Below the bottom edge of the status bar |
-| First loading, failed with no items, empty | The middle of the area between the top and bottom system bars |
+| First loading, failed with no items, empty | Between the header and the footer, centered in a space that excludes the top and bottom system bars. Without a header or footer on a side, it is not hidden under that system bar even when it does not fit |
 | Loading the next page | Above the top edge of the navigation bar |
 
 ```kotlin
@@ -422,4 +451,5 @@ fun EdgeToEdgeFeedScreen(model: FeedModel, modifier: Modifier = Modifier) {
 - Navigating forward with Navigation Compose (the Jetpack navigation library for Compose) removes the previous screen from the composition, so a load running on that screen is cancelled. (On iOS, pushing another screen keeps the list alive and the load continues.)
 - A cancelled fetch throws `CancellationException`. Do not turn it into `Failed`: go back to `Idle` and rethrow, as `loadNextPage()` does, so that the list asks again when it returns.
 - A load that must finish even if the list goes away belongs in a scope owned by the model. `onLoadMore` then calls a function of the model that does not suspend: it sets the state to `Appending`, launches the fetch in the model's scope (`viewModelScope.launch { ... }` in a `ViewModel`), and returns at once. That coroutine is not cancelled with the list; apply its result with the same `generation` check as `loadNextPage()`.
+- The same applies to `onRefresh`. On a list with paging, have it set the state to `Refreshing` before it returns and run the fetch in the model's scope: the indicator stays while the state is `Refreshing`, and the new array is shown from the start. A list without paging has no state to keep the indicator: it disappears when `onRefresh` returns, and an array that arrives later is not shown from the start. There, launch the fetch in the model's scope and have `onRefresh` wait for it with `join()`.
 - While an item is being dragged for reordering, the library does not ask for the next page (see [reorder.md](reorder.md)).

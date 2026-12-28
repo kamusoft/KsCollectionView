@@ -296,23 +296,28 @@ final class KsLoadingIndicatorColorTests: XCTestCase {
         let dark = UIColor(red: 0x8E / 255.0, green: 0x9A / 255.0, blue: 0xB3 / 255.0, alpha: 1)
         let adaptive = UIColor { $0.userInterfaceStyle == .dark ? dark : light }
         let gate = KsPagingGate()
-        let controller = KsCollectionViewController(
-            configuration: makeRefreshConfiguration(paging: true, color: adaptive, gate: gate)
-        )
-        let window = Support.show(controller, size: Self.size)
+        // 利用者と同じく SwiftUI の画面に載せる。iOS 17 では、一覧のコントローラだけを window に置くと、
+        // SwiftUI の色から変換した「外観で変わる色」が、ダークでもライトの値で出る。
+        let host = UIHostingController(rootView: KsLoadingIndicatorRefreshView(color: adaptive, gate: gate))
+        let window = Support.show(host, size: Self.size)
         defer { window.isHidden = true }
+        await Support.waitUntil("SwiftUI の画面の中の一覧", value: { self.collectionController(in: host) != nil }) { $0 }
+        guard let controller = collectionController(in: host) else { return }
         await Support.waitForItems(40, in: controller)
         pull(controller)
         await Support.waitUntil("取り直しの処理の待ち", value: { gate.waitingCount }) { $0 == 1 }
 
         // 外観の切り替えは次の画面の更新で部品に届く。
-        let style = { controller.pullRefreshControl.traitCollection.userInterfaceStyle }
-        window.overrideUserInterfaceStyle = .light
-        await Support.waitUntil("ライトへの切り替え", value: style) { $0 == .light }
-        assertRefreshColors(of: controller, equal: light, "ライト")
-        window.overrideUserInterfaceStyle = .dark
-        await Support.waitUntil("ダークへの切り替え", value: style) { $0 == .dark }
-        assertRefreshColors(of: controller, equal: dark, "ダーク")
+        let styles: [(UIUserInterfaceStyle, UIColor, String)] = [
+            (.dark, dark, "ダーク"), (.light, light, "ライト"), (.dark, dark, "もう一度ダーク"),
+        ]
+        for (style, expected, label) in styles {
+            window.overrideUserInterfaceStyle = style
+            await Support.waitUntil("\(label)の色", value: { self.refreshColors(of: controller.pullRefreshControl) }) {
+                $0.allSatisfy { Self.isClose($0, Self.componentsPassedToRefreshControl(expected)) }
+            }
+            assertRefreshColors(of: controller, equal: expected, label)
+        }
         gate.open()
     }
 
@@ -380,9 +385,17 @@ final class KsLoadingIndicatorColorTests: XCTestCase {
         controller.collectionView.layoutIfNeeded()
     }
 
-    // 見えている標準の読み込み中の部品。
+    // SwiftUI の画面の中にある、一覧のコントローラ。
+    private func collectionController(in controller: UIViewController) -> KsCollectionViewController<KsPagingRow>? {
+        if let found = controller as? KsCollectionViewController<KsPagingRow> {
+            return found
+        }
+        return controller.children.lazy.compactMap { self.collectionController(in: $0) }.first
+    }
+
+    // 見えている標準の読み込み中の部品。iOS 17 では、入れ替わって消えた部品が透明な親の中に残ることがある。
     private func spinner(in view: UIView?) -> UIActivityIndicatorView? {
-        guard let view, !view.isHidden else { return nil }
+        guard let view, !view.isHidden, view.alpha > 0 else { return nil }
         if let indicator = view as? UIActivityIndicatorView {
             return indicator
         }
@@ -434,8 +447,7 @@ final class KsLoadingIndicatorColorTests: XCTestCase {
     ) {
         let control = controller.pullRefreshControl
         XCTAssertFalse(control.subviews.isEmpty, "引っ張りの部品が中身を描いていません (\(label))", file: file, line: line)
-        // 部品には、標準の部品が指定した色の色みで描くように補正した色 (成分ごとの平方根) が渡る。
-        let passed = Self.components(expected).map { $0.prefix(3).map { $0.squareRoot() } + $0.suffix(1) }
+        let passed = Self.componentsPassedToRefreshControl(expected)
         for color in refreshColors(of: control) {
             XCTAssertTrue(
                 Self.isClose(color, passed),
@@ -487,6 +499,11 @@ final class KsLoadingIndicatorColorTests: XCTestCase {
         return [red, green, blue, alpha]
     }
 
+    // 引っ張りの部品に渡る色の成分。標準の部品が指定した色の色みで描くように、成分ごとの平方根に補正してある。
+    private static func componentsPassedToRefreshControl(_ color: UIColor) -> [CGFloat]? {
+        components(color).map { $0.prefix(3).map { $0.squareRoot() } + $0.suffix(1) }
+    }
+
     private static func isClose(_ lhs: [CGFloat]?, _ rhs: [CGFloat]?) -> Bool {
         guard let lhs, let rhs, lhs.count == rhs.count else { return false }
         return zip(lhs, rhs).allSatisfy { abs($0 - $1) < 0.01 }
@@ -515,6 +532,21 @@ struct KsLoadingIndicatorTintView: View {
         }
         .paging(.appending) {}
         .tint(Color(model.tint))
+    }
+}
+
+// 色を指定し、取り直しの処理を渡した一覧の画面。取り直しの処理は門が開くまで戻らない。
+struct KsLoadingIndicatorRefreshView: View {
+    let color: UIColor
+    let gate: KsPagingGate
+
+    var body: some View {
+        KsCollectionView((0..<40).map { KsPagingRow(id: $0) }) { row in
+            KsPagingFixedView(text: "\(row.id)", height: 80)
+        }
+        .paging(.idle) {}
+        .loadingIndicatorColor(Color(color))
+        .refreshable { await gate.wait() }
     }
 }
 #endif

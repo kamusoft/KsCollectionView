@@ -30,8 +30,9 @@ public struct KsCollectionLayout: Equatable, Sendable {
 
     /// 間隔を指定した 1 列のリストを作成します。
     ///
-    /// 間隔はいずれも 0 以上で指定します。省略した間隔は 0 です。負の値は誤りで、デバッグビルドでは
-    /// 停止して知らせ、リリースビルドでは警告を記録して 0 として表示します。
+    /// 間隔はいずれも 0 以上の有限の値で指定します。省略した間隔は 0 です。負の値と有限でない値
+    /// (NaN・無限大) は誤りで、一覧に渡して表示するときに、デバッグビルドでは停止して知らせ、
+    /// リリースビルドでは警告を記録して 0 として表示します。
     public static func list(
         rowSpacing: Double = 0,
         groupSpacing: Double = 0,
@@ -47,8 +48,9 @@ public struct KsCollectionLayout: Equatable, Sendable {
 
     /// グリッドを作成します。
     ///
-    /// 間隔はいずれも 0 以上で指定します。省略した間隔は 0 です。負の値は誤りで、デバッグビルドでは
-    /// 停止して知らせ、リリースビルドでは警告を記録して 0 として表示します。
+    /// 間隔はいずれも 0 以上の有限の値で指定します。省略した間隔は 0 です。負の値と有限でない値
+    /// (NaN・無限大) は誤りで、一覧に渡して表示するときに、デバッグビルドでは停止して知らせ、
+    /// リリースビルドでは警告を記録して 0 として表示します。
     public static func grid(
         columns: KsGridColumns,
         rowSpacing: Double = 0,
@@ -72,22 +74,8 @@ public struct KsCollectionLayout: Equatable, Sendable {
         groupSpacing: Double = 0,
         headerItemSpacing: Double = 0
     ) {
-        // 間隔の負の値は不正入力。検知と縮退 (0 として扱う) は、表示するときにエンジンが
-        // `negativeSpacingNames` と `clampingNegativeSpacings()` で行う (core/ADR-0011)。
-        switch kind {
-        case .list:
-            break
-        case let .grid(columns):
-            switch columns.storage {
-            case let .count(count):
-                assert(count > 0, "列数は 1 以上で指定してください")
-            case let .orientation(portrait, landscape):
-                assert(portrait > 0 && landscape > 0, "列数は 1 以上で指定してください")
-            case let .adaptive(minItemWidth):
-                assert(minItemWidth > 0, "minItemWidth は 0 より大きい値を指定してください")
-            }
-        }
-
+        // 誤った値もここでは受け取り、検知と縮退は、表示するときにエンジンが `invalidValueMessages` と
+        // `replacingInvalidValues()` で行う (core/ADR-0011)。
         self.kind = kind
         self.rowSpacing = rowSpacing
         self.columnSpacing = columnSpacing
@@ -95,26 +83,44 @@ public struct KsCollectionLayout: Equatable, Sendable {
         self.headerItemSpacing = headerItemSpacing
     }
 
-    /// 負の値が指定された間隔の名前。宣言の順。
-    internal var negativeSpacingNames: [String] {
-        [
+    /// 誤った値を知らせる文面。空なら適正。
+    internal var invalidValueMessages: [String] {
+        var messages: [String] = []
+        let spacingNames = [
             ("rowSpacing", rowSpacing),
             ("columnSpacing", columnSpacing),
             ("groupSpacing", groupSpacing),
             ("headerItemSpacing", headerItemSpacing),
         ]
-        .filter { $0.1 < 0 }
+        .filter { !Self.isValidSpacing($0.1) }
         .map(\.0)
+        if !spacingNames.isEmpty {
+            messages.append(
+                "layout 値の \(spacingNames.joined(separator: ", ")) に負の値か有限でない値が指定されました。0 として表示します"
+            )
+        }
+        if case let .grid(columns) = kind, let message = columns.invalidValueMessage {
+            messages.append(message)
+        }
+        return messages
     }
 
-    /// 負の値の間隔を 0 に置き換えた layout 値。
-    internal func clampingNegativeSpacings() -> KsCollectionLayout {
-        KsCollectionLayout(
-            kind: kind,
-            rowSpacing: max(0, rowSpacing),
-            columnSpacing: max(0, columnSpacing),
-            groupSpacing: max(0, groupSpacing),
-            headerItemSpacing: max(0, headerItemSpacing)
+    /// 誤った値を、表示を続けられる値に置き換えた layout 値。間隔は 0、列数と項目の最小幅は 1 にする。
+    internal func replacingInvalidValues() -> KsCollectionLayout {
+        let replacedKind: Kind = switch kind {
+        case .list: .list
+        case let .grid(columns): .grid(columns.replacingInvalidValues())
+        }
+        return KsCollectionLayout(
+            kind: replacedKind,
+            rowSpacing: Self.isValidSpacing(rowSpacing) ? rowSpacing : 0,
+            columnSpacing: Self.isValidSpacing(columnSpacing) ? columnSpacing : 0,
+            groupSpacing: Self.isValidSpacing(groupSpacing) ? groupSpacing : 0,
+            headerItemSpacing: Self.isValidSpacing(headerItemSpacing) ? headerItemSpacing : 0
         )
+    }
+
+    private static func isValidSpacing(_ spacing: Double) -> Bool {
+        spacing.isFinite && spacing >= 0
     }
 }

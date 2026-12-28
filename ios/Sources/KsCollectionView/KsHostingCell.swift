@@ -14,6 +14,10 @@ internal final class KsHostingCell: UICollectionViewCell {
     /// 中身に出す読み上げの移動操作。
     let reorderAccessibility = KsReorderAccessibilityModel()
 
+    /// 中身を作った項目の安定 ID と、作った時点の構成の世代。中身を作る前と、再利用されてから中身を作るまでは nil。
+    /// 先に組み立てられて画面外で待つ間に中身が古くなったかを、表示に入る時点で見分けるために持つ。
+    var contentOrigin: (itemID: AnyHashable, generation: Int)?
+
     private let touchFeedbackView = UIView()
     private let topSeparatorView = UIView()
     private let bottomSeparatorView = UIView()
@@ -173,6 +177,7 @@ internal final class KsHostingCell: UICollectionViewCell {
             contentConfiguration = nil
         }
         backgroundConfiguration = nil
+        contentOrigin = nil
         // 内容を適用したセルの計測だけが推定高さに入るよう、次の内容を当てるまで解除する。
         onMeasuredSize = nil
         reorderAccessibility.clear()

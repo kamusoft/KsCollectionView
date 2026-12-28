@@ -325,8 +325,8 @@ README のスクリーンショットは、`assets/` の 6 枚である。3 つ�
 - Sample の今の画面を撮る。**撮るために Sample を変えない**
 - 作業専用の Simulator とエミュレータを新しく作って使い、終わったら削除する。操作のたびに、作った端末の識別子を指定する。既存の Simulator・AVD・つながっている実機には触らない
 - ライトの表示で撮る。開いた直後 (スクロールしていない・操作していない) の状態で撮る
-- ステータスバーを固定の表示にする。初回は、iOS は Simulator の機能で時刻 9:41・電波と電池を固定の表示にし、Android はシステムのデモ表示で時刻 9:41・通知のアイコンなし・電池 100% にした
-- 撮る機種と OS は、決めていない。初回は、iPhone 17 (iOS 27.0) と Pixel 8 (Android 16・API 36) で撮った。使った機種と OS を、証跡に残す
+- ステータスバーを固定の表示にする。これまでの 2 回は、iOS は Simulator の機能で時刻 9:41・電波と電池を固定の表示にし、Android はシステムのデモ表示で時刻 9:41・通知のアイコンなし・電池 100% にした
+- 撮る機種と OS は、決めていない。これまでの 2 回 (2026-10-10 の初回と、2026-12-26 の撮り直し) は、どちらも iPhone 17 (iOS 27.0) の Simulator と、機種の定義が Pixel 8 のエミュレータ (Android 16・API 36) で撮った。使った機種と OS を、証跡に残す
 - 両プラットフォームで、同じ画面を同じ状態で撮る
 - 外から取得した画像が写る画面 (画像グリッド) は撮らない。権利の確認が別に要る
 
@@ -337,23 +337,19 @@ README のスクリーンショットは、`assets/` の 6 枚である。3 つ�
 | Android | Sample の起動の引数で、画面を直接開く | 直接開いても、画面の上のバーに戻る矢印が出る |
 | iOS | Sample のメニューからたどって開く | 起動の引数で直接開くと、画面の上のバーに戻るボタンが出ない。メニューからたどって開いた状態で撮ると、Android と揃う |
 
-### 今の 6 枚の、揃っていない点
-
-今の 6 枚 (2026-10-10 に撮ったもの) には、次の 2 点が残っている。オーナーの決定で、今の 6 枚のまま載せている。
-
-| 対象 | 揃っていない点 |
-|---|---|
-| Android の 3 枚 | 上端の時刻とアイコンが白で描かれていて、明るい背景の上でほとんど見えない。Sample の今の表示である |
-| iOS の 3 枚 | 起動の引数で直接開いて撮ったので、戻るボタンが写っていない。Android の 3 枚には、戻る矢印が写っている |
-
-撮り直しは、簡易起票 `kasane/changes/android-sample-status-bar-contrast/exploration.md` に、後で行う作業として書き留めてある。Android の Sample の上端の表示を直した後に、6 枚を上の撮り方で撮り直す。
+iOS でメニューをたどる操作は、2026-12-26 の撮り直しでは、コミットしない一時的な UI テストに行わせ、開いた画面を `simctl io` で撮った。同じ方法を使うときは、テストのファイルを、撮った後に消す。
 
 ### 保存する前と後に確かめること
 
 - **保存する前に、1 枚ずつ開いて、外から取得した画像と、個人を特定する情報 (端末の名前・アカウント・通知・通信事業者の名前) が写っていないことを確かめる。** 画像のファイルに、位置や機種の名前の埋め込みが無いことも確かめる
 - 撮った後に、Sample をビルドしたことで、git が追跡しているファイルが変わっていないことを確かめる (`git status` に、`samples/` の下の行が出ない)
 - README からは、相対パスで参照する。ブランチの名前を含む URL で参照しない
-- 環境と、写っているものの確かめの結果を、撮った変更の証跡に残す。初回の記録は、`kasane/changes/archive/2026-10-10-user-docs/evidence/readme-and-screenshots.md` にある
+- 環境と、写っているものの確かめの結果を、撮った変更の証跡に残す。これまでの記録は下の表にある
+
+| 撮った回 | 記録 |
+|---|---|
+| 初回 (2026-10-10) | `kasane/changes/archive/2026-10-10-user-docs/evidence/readme-and-screenshots.md` |
+| 撮り直し (2026-12-26。今の 6 枚) | `kasane/changes/archive/2026-12-26-android-sample-status-bar-contrast/evidence/verification-and-screenshots.md` |
 
 ### 撮り直すきっかけ
 
@@ -394,4 +390,4 @@ README のスクリーンショットは、`assets/` の 6 枚である。3 つ�
 - [検証 CI](verification-ci.md) — README と Skill の検査が流れる場所と、落ちたときの見方
 - [Sample のプラットフォーム間一致](sample-parity.md) — スクリーンショットを撮る Sample の画面の決まり
 
-出典: kasane/changes/archive/2026-10-10-user-docs/design.md (Decision 1〜4・8) / kasane/changes/archive/2026-10-10-user-docs/evidence/ios-skill-handoffs.md・android-skill-handoffs.md (見出しの対応・コード例のビルド) / kasane/changes/archive/2026-10-10-user-docs/evidence/skills-cross-check.md (4 つの Skill の突き合わせ) / kasane/changes/archive/2026-10-10-user-docs/evidence/readme-and-screenshots.md (対応プラットフォームの値の出どころ・スクリーンショットの撮り方・下限とスクリーンショットについてのオーナーの決定) / kasane/changes/archive/2026-10-10-user-docs/evidence/dist-read-dispositions.md・dist-use.md (配った先を再現した確認で挙がったこと) / kasane/changes/archive/2026-10-10-user-docs/evidence/checks-and-refresh-tools.md (載せない名前の決定) / kasane/changes/archive/2026-10-15-release-pipeline/specs/user-readme/spec.md・evidence/readme-before-release-001.md (公開の前の 1 文を外した)
+出典: kasane/changes/archive/2026-10-10-user-docs/design.md (Decision 1〜4・8) / kasane/changes/archive/2026-10-10-user-docs/evidence/ios-skill-handoffs.md・android-skill-handoffs.md (見出しの対応・コード例のビルド) / kasane/changes/archive/2026-10-10-user-docs/evidence/skills-cross-check.md (4 つの Skill の突き合わせ) / kasane/changes/archive/2026-10-10-user-docs/evidence/readme-and-screenshots.md (対応プラットフォームの値の出どころ・スクリーンショットの撮り方・下限とスクリーンショットについてのオーナーの決定) / kasane/changes/archive/2026-10-10-user-docs/evidence/dist-read-dispositions.md・dist-use.md (配った先を再現した確認で挙がったこと) / kasane/changes/archive/2026-10-10-user-docs/evidence/checks-and-refresh-tools.md (載せない名前の決定) / kasane/changes/archive/2026-10-15-release-pipeline/specs/user-readme/spec.md・evidence/readme-before-release-001.md (公開の前の 1 文を外した) / kasane/changes/archive/2026-12-26-android-sample-status-bar-contrast/exploration.md・evidence/verification-and-screenshots.md (6 枚の撮り直しの条件と、iOS の開き方)

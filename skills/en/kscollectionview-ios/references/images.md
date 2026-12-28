@@ -298,7 +298,7 @@ Rules:
 
 ## Use Nuke's own views next to KsImage
 
-Because the cache is Nuke's shared pipeline, Nuke's own image view (`LazyImage` from NukeUI) showing the same URL uses the same cache, and benefits from prefetching. This has three limits:
+Because the cache is Nuke's shared pipeline, Nuke's own image view (`LazyImage` from NukeUI) showing the same URL uses the same cache, and benefits from prefetching. To use `LazyImage`, declare Nuke (major version 13) in your own dependencies with its `NukeUI` product, and add `import NukeUI` to the file; follow Nuke's documentation for how to add it. This has three limits:
 
 - An image with a key is not shared with a `LazyImage` that is given the plain URL. They become two separate cache entries; nothing breaks.
 - After `KsImageCache.remove` of a source without a key, that source is no longer shared with a `LazyImage` showing the same URL, and the `LazyImage` side may keep showing the image from before the removal until the cache evicts it. In an app that mixes `KsImage` and `LazyImage` for the same URLs, use `KsImageCache.clear` instead of `remove`, or check after removing that both the `KsImage` and the `LazyImage` show the new image.

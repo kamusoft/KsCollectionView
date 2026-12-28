@@ -1,0 +1,86 @@
+# 自律判断ログ: backlog-20261228
+
+開始: 2026-12-28 / 起点: `develop` `f3204c6` / 統合ブランチ: `autopilot/backlog-20261228`
+
+- 2026-12-28 — [点検] 起点の統合確認 OK (4 系統の合計 8 分 6 秒 / 上限 10 分。iOS 本体 660・iOS Sample 48・Android 本体 552・Android Sample 164 件、失敗 0)。1 回目は 10 分 11 秒で、iOS 本体 1 件と iOS Sample 1 件が落ちた。同じ機械で別のリポジトリの自動実行と端末の起動が重なり、負荷平均が 500 を超えていた。負荷が下がるのを待ち、4 系統を順に流した値で判定した — 根拠: 委任状の統合確認 / 覆すコスト: — / 記録: —
+- 2026-12-28 — [点検] 事前点検 OK: レーン 2 (レーンごとに iPhone 17 / iOS 27.0 と iPhone 15 / iOS 17.5、レーン 1 に Pixel 8 / API 36 のエミュレータ、レーン 2 に iPhone 16e / iOS 26.0)。担当と同じ条件の確認は、拒否・許可待ちなしですべて通った。見張りは通知・メッセージ・停止とも効いた — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 short-list-append-jumps-to-end [起動] 項目の担当 (レーン 1) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-self-sizing-layout-loop [起動] 項目の担当 (レーン 2) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-self-sizing-layout-loop [申し送り] 完了報告に独立レビューが無いため差し戻す: 差分は記録だけだが、独立レビューを 1 回通し、review-001.md を付けて報告し直す — 根拠: 完了の確認 (review-NNN.md の APPROVED) / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-self-sizing-layout-loop [決定] 本体のコードを変えずに完了にする。iOS 26.0・27.0 のどちらでも起きず、原因 (安全領域が行の高さに入ること) は 2026-09-26 の変更で解消していた — 根拠: 優先順の 1・「対象」の行の「起きなければ、条件と結果を書いて完了にする」 / 覆すコスト: 低 (記録とテストだけの変更) / 記録: exploration.md の決定事項
+- 2026-12-28 ios-self-sizing-layout-loop [決定] 新しいテストは足さず、`KsSafeAreaTests` の既存の 1 件に下端の行の高さの表明を足す — 根拠: 優先順の 4・review-001 の推奨 / 覆すコスト: 低 (表明 1 つ) / 記録: exploration.md の決定事項
+- 2026-12-28 ios-self-sizing-layout-loop [観測] 当時のコードを今の環境で動かし、直しの 1 点だけを足し引きする比べ方で、起票の見立てと違う原因が決まった — 根拠: 担当の報告 / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-self-sizing-layout-loop [観測] 既存のテストを守りと呼ぶ前に、直しの部分ごと (上端・下端) に外して落ちるかを確かめる。上下をまとめて外したため下端の抜けに気づけず、独立レビューで見つかった — 根拠: 担当の報告 / 覆すコスト: — / 記録: review-001.md
+- 2026-12-28 ios-self-sizing-layout-loop [点検] 所要 18 分 (最長のワーカー: 独立レビュー 2 分)。review-002.md は APPROVED (001 の Minor 2・Suggestion 2 はすべて反映)、verify は対象外 (S 級)。テストの件数は増えていない。記録の iOS 26.0.1 はこの機械に無く 26.0 で確かめた。実機と手のスクロールは確かめていない — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-self-sizing-layout-loop [点検] 統合確認の 1 回目 (4 系統の合計 8 分 37 秒) で、iOS 本体の `KsScrollCommandTests` の「アニメーションつきの命令は一方向に動いて余白の内側に着地する」1 件が落ちた (動きの途中の位置を拾えた数が 5 で、6 以上が要る)。ほかの 3 系統は全件成功。変更はテストの表明 1 つと記録だけで、このテストの対象に触れていない。別のリポジトリの自動実行のビルドが重なっていたため、担当に戻さず、負荷を待って iOS 本体の全件を流し直す — 根拠: 委任状の統合確認 / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-self-sizing-layout-loop [点検] 統合確認 OK 9120307 (4 系統の合計 8 分 27 秒 / 上限 10 分。1 回目は iOS 本体 1 件が落ち、負荷を待って全件を流し直して 660 件すべて成功。iOS Sample 48・Android 本体 552・Android Sample 164 件、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-self-sizing-layout-loop [起動] 蒸留担当 — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-self-sizing-layout-loop [見送り] 今のコードから上書きを外しても落ちない (高さは揺れる) 理由は分かっていないため、長命の文書には書かず、archive の exploration.md に残した — 根拠: 蒸留担当の判断 / 覆すコスト: 低 / 記録: archive の exploration.md
+- 2026-12-28 ios-self-sizing-layout-loop [見送り] `kasane/concepts/ios/architecture/collection-engine.md` の分割 (提案)。散文が約 20,600 字で、分割を検討する目安の 10,000 字を超えている (この変更より前から) — 根拠: 蒸留担当の提案 / 覆すコスト: 低 / 記録: —
+- 2026-12-28 ios-self-sizing-layout-loop [観測] 昇格待ちの教訓: `fix-motion-defects-with-numeric-ab-on-device` (5 回)・`measure-the-reported-appearance-not-a-proxy` (4 回)。どちらもこの変更の前から — 根拠: 蒸留担当の報告 / 覆すコスト: — / 記録: kasane/lessons/inbox
+- 2026-12-28 ios-self-sizing-layout-loop [点検] 蒸留 OK c9bd6fb。概念の文書 1 枚を更新、ADR は無し — 根拠: — / 覆すコスト: — / 記録: archive
+- 2026-12-28 short-list-append-jumps-to-end [決定] 足した分の高さは、足した行のうち見える分の実際の高さで決め、画面の外は平均で数える — 根拠: 優先順の 1 (「対象」の行の「1 画面より高い 1 件で先頭に残る」) / 覆すコスト: 低 (両 OS の判定の関数の中で閉じる) / 記録: exploration.md の決定事項
+- 2026-12-28 short-list-append-jumps-to-end [決定] 「1 画面」は一覧の枠の高さとし、フッターと余白は引かない — 根拠: 優先順の 4 / 覆すコスト: 低 (比べる値だけ) / 記録: exploration.md・spec
+- 2026-12-28 short-list-append-jumps-to-end [決定] iOS で列数が同時に変わる差し替えは対象にせず、今の動きのままにする — 根拠: 優先順の 4 / 覆すコスト: 低 / 記録: proposal.md の Non-Goals・spec
+- 2026-12-28 short-list-append-jumps-to-end [決定] 既存のテスト 1 件の期待を、決定した動きに直した (`KsRootSupplementaryHeightTests` の、全体が見えている 16 行に 44 行を足す場合)。下調べの「固定したテストは無い」は当たっていなかった — 根拠: 優先順の 1 / 覆すコスト: 低 (テストだけ) / 記録: exploration.md
+- 2026-12-28 short-list-append-jumps-to-end [決定] レビューの上限の 3 周の後に、直し方の決まった 1 件 (iOS で画面の外の高い見出しを低く数える) を直して 4 周目に出した — 根拠: 優先順の 1 / 覆すコスト: 低 / 記録: deviation.md
+- 2026-12-28 short-list-append-jumps-to-end [決定] Android では、足したグループとの境目の間隔 1 つ分を数えない — 根拠: 優先順の 4 / 覆すコスト: 低 / 記録: deviation.md
+- 2026-12-28 short-list-append-jumps-to-end [決定] 相方の 4 周目の Major 1 件 (足した見出しが 1 つも見えないとき、iOS が前からある見出しの高さで数える) は降格し、直していない。例は見出しの高さが 20 倍違う一覧 — 根拠: 優先順の 4 / 覆すコスト: 低 / 記録: second-opinion-code-004.md
+- 2026-12-28 short-list-append-jumps-to-end [発見] 短い一覧 [A, B] が [A, 新しい 50 件, B, 新しい 2 件] になる差し替えでは、両 OS とも今も末尾へ移る (`KsCollectionViewController.swift` の `appendedItemsFitViewport`、`KsPositionKeeper.kt` の `fitsAppended`)。手元の数件に、届いたデータが並び順で混ざる画面で起きる。決定は「末尾にだけ入ったとき」なので直していない。レビュアーが両 OS の一時的なテストで確かめた (1 周目のコード) — 根拠: — / 覆すコスト: — / 記録: deviation.md
+- 2026-12-28 short-list-append-jumps-to-end [観測] 高さの見積もりの式で、レビューの指摘が 3 周続いた。初めから実際の行と見出しの単位で数える式と、高さがそろわない条件のテストを用意していれば減らせた — 根拠: 担当の報告 / 覆すコスト: — / 記録: review-001〜003.md
+- 2026-12-28 short-list-append-jumps-to-end [観測] 提案の修正と実装を同じコミットに入れたため、verify が順序を履歴から確かめられなかった — 根拠: 担当の報告 / 覆すコスト: — / 記録: —
+- 2026-12-28 short-list-append-jumps-to-end [申し送り] 利用者向け Skill の追従が要る: `kscollectionview-ios`・`kscollectionview-android` (ja・en) の、端への追加の説明 (`paging.md` の「終端」の行、ios の `basics.md` の差し替えの説明など) — 根拠: 担当の報告 / 覆すコスト: — / 記録: —
+- 2026-12-28 short-list-append-jumps-to-end [点検] 所要 70 分 (最長のワーカー: 独立レビュー 7 分)。review-004.md は APPROVED、verify-004.md は VALID、相方のレビューは提案 1 回・コード 4 回。iOS 17.5 でも本体の 666 件が成功。足したテストは iOS 6 件・Android 6 件で、iOS は約 16 秒伸びた — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 short-list-append-jumps-to-end [点検] 統合確認 OK dd891e7 (4 系統の合計 8 分 20 秒 / 上限 10 分。iOS 本体 666・iOS Sample 48・Android 本体 558・Android Sample 164 件、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 short-list-append-jumps-to-end [起動] 蒸留担当 — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 short-list-append-jumps-to-end [決定] core/ADR-0041 を自動承認した (先頭と末尾の両方を表示しているときの末尾への挿入は、足した分が 1 画面に収まるときだけ末尾に留める)。core/ADR-0018 の一部改訂で、範囲は委任状の例外のとおり — 根拠: 委任状の自動承認と任せない判断の例外 / 覆すコスト: 高 (両 OS の既定の動きと ADR に及ぶ) / 記録: kasane/decisions/core/0041
+- 2026-12-28 short-list-append-jumps-to-end [見送り] 足した分の測り方・「1 画面」を枠の高さとすること・列数が同時に変わる差し替えを対象にしないことは、内部に閉じて可逆なため ADR にしない — 根拠: 蒸留担当の判断 / 覆すコスト: 低 / 記録: 概念の文書・archive の proposal.md
+- 2026-12-28 short-list-append-jumps-to-end [見送り] 概念の文書の分割 (提案)。散文が `collection-engine.md` は約 21,200 字、`compose-wrapper.md` は約 12,000 字で、目安の 10,000 字を超えている (どちらもこの変更より前から) — 根拠: 蒸留担当の提案 / 覆すコスト: 低 / 記録: —
+- 2026-12-28 short-list-append-jumps-to-end [点検] 蒸留 OK bc96cbb。概念の文書 4 枚を更新、ADR 1 件 — 根拠: — / 覆すコスト: — / 記録: archive
+- 2026-12-28 ios-pinned-header-jitters-on-append [起動] 項目の担当 (レーン 1) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-pinned-header-jitters-on-append [決定] 画面で再現したので直し、末尾へ表示位置を動かした直後に、見えている固定の見出しの上端も同じアニメーションの中で合わせる形にした — 根拠: 優先順の 1・4、「対象」の前倒しの判断 / 覆すコスト: 低 (1 change の中で閉じる) / 記録: exploration.md
+- 2026-12-28 ios-pinned-header-jitters-on-append [決定] 直す範囲は末尾に留める更新だけにし、取り直しで先頭へ送る更新には当てない — 根拠: 優先順の 1 / 覆すコスト: 低 (条件 1 つ) / 記録: exploration.md の「検討した選択肢」
+- 2026-12-28 ios-pinned-header-jitters-on-append [申し送り] スクロール性能の体感ゲートは未判定。スクロールの毎フレームの処理には触れておらず、足した処理は末尾に留める差し替え 1 回につき、見えている見出しを動かすだけ。確かめ方は、グループ化の画面を実機でフリックする — 根拠: 委任状の「このプロジェクトの方針」 / 覆すコスト: 低 / 記録: exploration.md
+- 2026-12-28 ios-rows-overlap-on-append-with-padding-change [申し送り] 行間・余白も同時に変わる更新には、別の原因の見出しのずれが残っている。ios-pinned-header-jitters-on-append の後の最大のずれ (iOS 27.0 / 17.5): 行間 0 → 6 と 1 件 62 / 59pt、行間 6 → 0 と不揃いな行 3 件 62 / 59pt (どちらも、見出しが動きの始めに安全領域の分だけ上から出発する)、下の余白 50 → 120pt と不揃いな行 3 件 568 / 554pt (表示位置そのものが遠くから動き始める)、下の余白 50 → 120pt と 44pt の行 1 件 0 / 0 — 根拠: 担当の報告 / 覆すコスト: — / 記録: evidence/runtime-check.md
+- 2026-12-28 ios-pinned-header-jitters-on-append [点検] 所要 30 分。review-001.md は APPROVED (指摘 0 件)、verify は対象外 (S 級)。iOS 17.5 でも本体の 666 件が成功。足したテストは既存の表に 1 条件で、約 1.8 秒伸びた (見積もり)。実機と iOS 18〜26 は確かめていない — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-pinned-header-jitters-on-append [点検] 統合確認 OK c516840 (4 系統の合計 8 分 41 秒 / 上限 10 分。iOS 本体 666・iOS Sample 48・Android 本体 558・Android Sample 164 件、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-pinned-header-jitters-on-append [起動] 蒸留担当 — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-pinned-header-jitters-on-append [点検] 蒸留 OK 497679b。概念の文書 1 枚を更新、ADR は無し — 根拠: — / 覆すコスト: — / 記録: archive
+- 2026-12-28 ios-pinned-header-jitters-on-append [観測] 昇格待ちの教訓 `fix-motion-defects-with-numeric-ab-on-device` が 6 回になった — 根拠: 蒸留担当の報告 / 覆すコスト: — / 記録: kasane/lessons/inbox
+- 2026-12-28 ios-rows-overlap-on-append-with-padding-change [申し送り] 行間か余白も変わる追加での固定中の見出しのずれを、`collection-engine.md` の「分かっている限界」の表に書いた (行間で約 60pt、下の余白と不揃いな行で 500pt 以上)。直しで値が変わったら、行の重なりの行に加えてこの行も書き換える — 根拠: 蒸留担当の報告 / 覆すコスト: — / 記録: collection-engine.md
+- 2026-12-28 ios-rows-overlap-on-append-with-padding-change [起動] 項目の担当 (レーン 1) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-rows-overlap-on-append-with-padding-change [点検] 見張り: 独立レビュー 2 周目 20 分 — 続行: 条件を変えたテストを iOS 27.0 と 17.5 で流して待っていて、同じ確認の繰り返しではない — 根拠: 見張り / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-rows-overlap-on-append-with-padding-change [決定] 項目が消える更新を直しの対象から外し、3 周目のレビューに出す (停止報告の案 A)。外した更新は起点と同じ動きに戻し、残る重なりは「分かっている限界」に書く。3 周目で、直しの仕組みを足さないと解けない Major が残れば保留にする — 根拠: 優先順の 4 (コードが減り、起票の場面は直ったまま)・レビューの上限 3 周の内 / 覆すコスト: 低 (1 change の中で閉じる) / 記録: exploration.md
+- 2026-12-28 ios-rows-overlap-on-append-with-padding-change [点検] 見張り: 項目の担当 所要の合計 120 分 — 続行: 停止報告への答えの後の修正と両 OS の全件を終え、3 周目の独立レビューが走っている。待っていたのはテストの全件の終わり — 根拠: 見張り / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-rows-overlap-on-append-with-padding-change [決定] ふつうの書き方の画面で再現したので直し、余白・行間などの変化を、前の配列のまま追加より先に確定させる形にした — 根拠: 優先順の 1・2 (「対象」の前倒しの判断、core/ADR-0018) / 覆すコスト: 低 (1 change の中で閉じる) / 記録: exploration.md の決定事項
+- 2026-12-28 ios-rows-overlap-on-append-with-padding-change [決定] 項目が 1 つでも消える更新・列数が変わる更新・list とグリッドの切り替え・グループの宣言の有無が変わる更新は対象から外し、起点と同じ動きのままにした — 根拠: 優先順の 4、停止報告への答え / 覆すコスト: 低 / 記録: exploration.md の決定事項
+- 2026-12-28 ios-rows-overlap-on-append-with-padding-change [決定] 動きの間だけ前の行を隠す処理は、対象から外した更新にだけ残した。外すと、起点に無い 141〜335pt の重なりが出る — 根拠: 優先順の 4、停止報告への答え / 覆すコスト: 低 / 記録: exploration.md の決定事項
+- 2026-12-28 ios-rows-overlap-on-append-with-padding-change [決定] フッターの有無と、見出しの有無・固定の有無が変わる追加も、同じ原因なので一緒に直した — 根拠: 優先順の 4 / 覆すコスト: 低 (条件だけ) / 記録: exploration.md の決定事項
+- 2026-12-28 ios-rows-overlap-on-append-with-padding-change [決定] 残る見え方は直さず限界に書く。左右の余白か列間も変わる更新では横の動きが付かない。一度に多く足す更新では動きの途中で上端が空く (不揃いな行 30 件と下の余白 120 → 50 で最大 469pt。起点の 165〜178pt より大きいが、起点の 100pt を超える重なりは無くなった) — 根拠: 優先順の 4 / 覆すコスト: 低 / 記録: exploration.md の「蒸留時に反映」
+- 2026-12-28 ios-rows-overlap-on-append-with-padding-change [申し送り] スクロール性能の体感ゲートは未判定。毎フレームの処理には触れておらず、増えたのは、余白などの変化と末尾への追加が重なる更新 1 回ごとの処理だけ。確かめ方は、件数の多い一覧を実機でフリックする — 根拠: 委任状の「このプロジェクトの方針」 / 覆すコスト: 低 / 記録: exploration.md
+- 2026-12-28 ios-rows-overlap-on-append-with-padding-change [発見] iOS で、入力欄の高さを `onGeometryChange` で測って `contentPadding` に渡すチャットでは、追加と余白の変更が 2 回の更新に分かれて続けて届く。履歴を読み返してから 3 回送ると、うち 1 回で行が 542pt 重なり、1 回目の送信では末尾の 33pt 手前で止まった。直しの前と、1 周目のレビューの前の版で同じ結果 (iOS 27.0 の仮の画面。最後の版では測っていない)。2 回目の更新が通るのは `KsCollectionViewController.swift` の `apply` の、配列が同値の分岐。原因は特定していない — 根拠: — / 覆すコスト: — / 記録: exploration.md
+- 2026-12-28 ios-rows-overlap-on-append-with-padding-change [観測] レビューの指摘への直し (消える項目の扱い) で仕組みを足したら、次の周で新しい Major を生んだ。範囲を狭める案があるときは、先にそちらを検討する — 根拠: 担当の報告 / 覆すコスト: — / 記録: review-002.md
+- 2026-12-28 ios-rows-overlap-on-append-with-padding-change [観測] 余白や列間でレイアウトが変わる直しでは、列数が変わる adaptive と左右の安全領域の条件を、初めから測る表に入れておけば、レビューの指摘を減らせた — 根拠: 担当の報告 / 覆すコスト: — / 記録: review-001〜002.md
+- 2026-12-28 ios-rows-overlap-on-append-with-padding-change [点検] 所要 134 分 (最長のワーカー: 独立レビュー 2 周目 24 分)。review-003.md は APPROVED (Suggestion 1)、001・002 は CHANGES_REQUESTED で指摘はすべて解消。verify は対象外 (S 級)。iOS 17.5 でも本体の 668 件が成功。足したテストは既存の表に 2 条件と新しい 2 件で、約 5 秒伸びた (見積もり)。本体のコードは 1 ファイルで約 190 行増えた。実機と iOS 18〜26 は確かめていない — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-rows-overlap-on-append-with-padding-change [点検] 統合確認 OK a30c868 (4 系統の合計 8 分 20 秒 / 上限 10 分。iOS 本体 668・iOS Sample 48・Android 本体 558・Android Sample 164 件、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-rows-overlap-on-append-with-padding-change [起動] 蒸留担当 — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-rows-overlap-on-append-with-padding-change [点検] 蒸留 OK b28cbe2。概念の文書 1 枚を更新、ADR は無し — 根拠: — / 覆すコスト: — / 記録: archive
+- 2026-12-28 ios-rows-overlap-on-append-with-padding-change [観測] 昇格待ちの教訓に `tabulate-simultaneous-change-combinations-before-position-fix` (3 回) が加わった。`fix-motion-defects-with-numeric-ab-on-device` は 7 回 — 根拠: 蒸留担当の報告 / 覆すコスト: — / 記録: kasane/lessons/inbox
+- 2026-12-28 ios-prefetched-cell-content-refresh [起動] 項目の担当 (レーン 1) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-prefetched-cell-content-refresh [決定] 画面で再現したので直し、テンプレートを呼び直すべき更新のたびに世代を進め、画面に入る時点で世代の古い行だけを作り直す — 根拠: 優先順の 1 (「対象」の前倒しの判断) / 覆すコスト: 低 (1 change の中で閉じる) / 記録: exploration.md の決定事項
+- 2026-12-28 ios-prefetched-cell-content-refresh [決定] 作り直す項目は、位置ではなくセルが持つ ID で引く。並べ替えや差分の適用の途中では、位置から引いた項目が食い違いうるため — 根拠: 優先順の 1 / 覆すコスト: 低 / 記録: exploration.md の決定事項
+- 2026-12-28 ios-prefetched-cell-content-refresh [決定] 足すテストは本体の単体テスト 2 件だけにし、Sample の UI テストは足さない — 根拠: 優先順の 1 (足すテストは条件を絞る方針) / 覆すコスト: 低 / 記録: exploration.md の決定事項
+- 2026-12-28 ios-prefetched-cell-content-refresh [申し送り] スクロール性能の体感ゲートは未判定。親の状態を変えた直後に送ると、待っていた 9 行前後が画面に入るときに 1 回ずつ作り直される。確かめ方は、基準機 (iPhone 11 相当) の Release 構成で「大量件数」の画面をフリックし、あわせて状態を切り替えた直後のフリックも見る。Sample の既存の画面に「全選択」のような切り替えは無い — 根拠: 委任状の「このプロジェクトの方針」 / 覆すコスト: 低 / 記録: exploration.md・evidence/runtime-check.md
+- 2026-12-28 ios-prefetched-cell-content-refresh [点検] 所要 37 分。review-001.md は APPROVED (指摘 0 件)、verify は対象外 (S 級)。再現: 古い行が見えた回数は修正前 36 回中 36 回、修正後 0 回 (iOS 27.0・17.5)。iOS 17.5 でも本体の 670 件が成功。足したテストは 2 件で約 0.1 秒。実機は確かめていない — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-prefetched-cell-content-refresh [点検] 統合確認 OK be856a8 (4 系統の合計 8 分 9 秒 / 上限 10 分。iOS 本体 670・iOS Sample 48・Android 本体 558・Android Sample 164 件、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-prefetched-cell-content-refresh [起動] 蒸留担当 — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-prefetched-cell-content-refresh [点検] 蒸留 OK 788df11。概念の文書 2 枚を更新、ADR は無し — 根拠: — / 覆すコスト: — / 記録: archive
+- 2026-12-28 ios-release-build-concurrency-warnings [起動] 項目の担当 (レーン 1) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-release-build-concurrency-warnings [決定] 後回しにする処理の型を `@MainActor () -> Void` に揃える (`apply`・`runAfterReorderDropSession(_:)` の引数・`KsReorderDrag.workAfterDropSession` の 3 か所) — 根拠: 優先順の 1 (「対象」の表) / 覆すコスト: 低 (1 change の中で閉じる) / 記録: exploration.md
+- 2026-12-28 ios-release-build-concurrency-warnings [決定] 処理を送る行 (`DispatchQueue.main.async(execute:)`) は変えない。型を揃えるだけで警告が消え、送る時点と順番に触れずに済むため — 根拠: 優先順の 4 / 覆すコスト: 低 (2 行) / 記録: exploration.md
+- 2026-12-28 ios-release-build-concurrency-warnings [決定] 新しいテストは足さない。コンパイルの警告はテストで確かめられず、振る舞いは既存の並べ替えのテストが守っているため — 根拠: 優先順の 1 (警告を直すだけ) / 覆すコスト: 低 / 記録: exploration.md
+- 2026-12-28 ios-release-build-concurrency-warnings [点検] 所要 13 分。review-001.md は APPROVED (指摘 0 件)、verify は対象外 (S 級)。利用者役のリリースビルドの警告は、修正前 2 件 → 修正後 0 件 (Xcode 27.3 と 27.0)。iOS 17.5 でも本体の 670 件が成功。足したテストは無い — 根拠: — / 覆すコスト: — / 記録: evidence/consumer-build-warnings.txt
+- 2026-12-28 ios-release-build-concurrency-warnings [点検] 統合確認 OK 257ff6f (4 系統の合計 8 分 7 秒 / 上限 10 分。iOS 本体 670・iOS Sample 48・Android 本体 558・Android Sample 164 件、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-release-build-concurrency-warnings [起動] 蒸留担当 — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-release-build-concurrency-warnings [点検] 蒸留 OK c451e11。長命の文書への反映と ADR は無し — 根拠: — / 覆すコスト: — / 記録: archive
+- 2026-12-28 — [点検] 受け入れ検証 OK a38975a (4 系統の合計 8 分 4 秒 / 上限 10 分。失敗 0)。完了条件は 2 行とも満たす — 根拠: 委任状の完了条件 / 覆すコスト: — / 記録: autopilot-report.md

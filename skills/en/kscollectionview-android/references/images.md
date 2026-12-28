@@ -92,8 +92,8 @@ Rules:
 - `KsImage` decodes the image at the size of its frame, not at its original size, so a large original does not fill memory just to be shown small.
 - A failed image is retried when its composable is created again (the row re-enters the composition or the screen is entered again) and after the cache operations described below that remove it from the disk as well (`clear` with `KsImageCacheScope.All`, and `remove`); clearing only the memory cache does not retry it. It is not retried automatically while it stays on screen.
 - `contentDescription` describes the image for TalkBack. Leave it `null` for a decorative image; it is then not announced.
-- When you pass the image key to the URL shorthand, pass it by name: `KsImage(url, key = picture.id)`. `KsImage` has no parameter for request headers; set them on Coil's loader (see Setup in SKILL.md).
-- The default loading display is a plain fill and the default failure display is a fill with a small picture mark (an outlined square with a dot). A `loading` or `failure` composable that you supply is placed at the top start corner of the frame at its own size; fill the frame or center it yourself, with `Modifier.fillMaxSize()` and an alignment. The default colors are fixed by the library, with one set for light and one for dark mode (loading fill `#E5E5EA` / `#2C2C2E`, failure fill `#D1D1D6` / `#3A3A3C`, failure mark `#8E8E93` in both), chosen by `isSystemInDarkTheme()`; the Material color scheme is not consulted. There is no setting for these colors; replace the display to change them, which is also what an app that turns dark only through its Material color scheme should do.
+- When you pass the image key to the URL shorthand, pass it by name: `KsImage(url, key = picture.id)`. `KsImage` has no parameter for request headers; set them on Coil's loader, by giving your app its own `SingletonImageLoader.Factory` (see Setup in SKILL.md). How to write that factory, including how to keep network loading in it, is Coil's API, which this Skill does not cover; follow Coil's documentation.
+- The default loading display is a plain fill and the default failure display is a fill with a small picture mark (an outlined square with a dot). A `loading` or `failure` composable that you supply and that is smaller than the frame is centered in it, horizontally and vertically. The library does not stretch it to the frame and does not change the size of the frame; to cover the frame, give your composable `Modifier.fillMaxSize()`. The default colors are fixed by the library, with one set for light and one for dark mode (loading fill `#E5E5EA` / `#2C2C2E`, failure fill `#D1D1D6` / `#3A3A3C`, failure mark `#8E8E93` in both), chosen by `isSystemInDarkTheme()`; the Material color scheme is not consulted. There is no setting for these colors; replace the display to change them, which is also what an app that turns dark only through its Material color scheme should do.
 - `KsImage` can also be used outside a `KsCollectionView`.
 
 ## Prefetch the images of items about to appear
@@ -124,7 +124,7 @@ fun PrefetchingPictureGridScreen(pictures: List<Picture>, modifier: Modifier = M
 
 What the library guarantees:
 
-- A prefetched image is used by a `KsImage` with the same URL (or the same key) without another download.
+- A prefetched image is used by a `KsImage` with the same URL (or the same image key) without another download.
 - A fetch whose item moves away from the visible range before it finishes is cancelled, as are the fetches of items removed from the array. Images that have already arrived stay in the cache.
 - A list without this declaration prefetches nothing. For an item that needs no image, return an empty list.
 - The disk cache needs no preparation on Android: Coil's disk cache is on by default. (On iOS the disk cache has to be turned on once at launch.)
@@ -193,7 +193,7 @@ Rules:
 
 ## Use a key for images whose URL changes
 
-When the URL of the same image changes from one fetch to the next, as with signed URLs, give the image a key. The URL is then used only to download; everything in the cache is identified by the key, so the image is found even though its URL changed, also after the app restarts.
+When the URL of the same image changes from one fetch to the next, as with signed URLs, give the image an image key. The URL is then used only to download; everything in the cache is identified by the image key, so the image is found even though its URL changed, also after the app restarts.
 
 ```kotlin
 data class SignedPicture(val id: String, val signedUrl: String)
@@ -223,10 +223,10 @@ fun SignedPictureGridScreen(pictures: List<SignedPicture>, modifier: Modifier = 
 
 Rules:
 
-- Write the same key in both places: the `KsResource` of the prefetch and the `KsImage` in the cell. If they differ, the prefetched image is simply not used for display. Building both from one place, as the two extension properties above do, keeps them from drifting apart.
-- A key must identify the content of one image. Giving the same key to different images makes one of them appear in place of the other.
-- An empty string is not a valid key (invalid input, see [basics.md](basics.md)).
-- Only remote sources take a key. A key never collides with a URL, even if the two strings are equal.
+- Write the same image key in both places: the `KsResource` of the prefetch and the `KsImage` in the cell. If they differ, the prefetched image is simply not used for display. Building both from one place, as the two extension properties above do, keeps them from drifting apart.
+- An image key must identify the content of one image. Giving the same image key to different images makes one of them appear in place of the other.
+- An empty string is not a valid image key (invalid input, see [basics.md](basics.md)).
+- Only remote sources take an image key. An image key never collides with a URL, even if the two strings are equal.
 
 ## Clear or remove cached images
 
@@ -255,7 +255,7 @@ fun removeCachedImage(picture: SignedPicture) {
 Rules:
 
 - These calls work only while the library's startup initializer is in place. The library registers it by itself through `androidx.startup.InitializationProvider`. If your app removes that provider, or the library's entry in it (the `<meta-data>` named `jp.kamusoft.kscollectionview.KsAppContextInitializer`), from the merged manifest with `tools:node="remove"`, `clear` and `remove` only log a warning and do nothing, while images are still displayed and cached. Check your `AndroidManifest.xml` if cached images do not go away.
-- `remove` identifies the image the same way display does. An image stored with a key is removed by a source with the same key (the URL may differ) and is not removed by a source with only the URL. An image stored without a key is not removed by a source that adds a key.
+- `remove` identifies the image the same way display does. An image stored with an image key is removed by a source with the same image key (the URL may differ) and is not removed by a source with only the URL. An image stored without an image key is not removed by a source that adds one.
 - `remove` does nothing for `KsImageSource.Resource`, and for `KsImageSource.File` it is best effort. Use `clear` when a file image must be gone for certain.
 - There is no "disk only" scope.
 
@@ -263,5 +263,5 @@ Rules:
 
 Because the cache is that of Coil's singleton image loader, Coil's own composable (`AsyncImage`) showing the same URL uses the same cache, and benefits from prefetching. Coil's Compose artifact reaches your compile classpath through the library, so you can use `AsyncImage` (import `coil3.compose.AsyncImage`) without declaring Coil. This has two limits:
 
-- An image with a key is not shared with an `AsyncImage` that is given the plain URL. They become two separate cache entries; nothing breaks.
+- An image with an image key is not shared with an `AsyncImage` that is given the plain URL. They become two separate cache entries; nothing breaks.
 - `AsyncImage` does not use the reduced images that a prefetch with a declared `width` placed in memory; only `KsImage` does. It still avoids the download.

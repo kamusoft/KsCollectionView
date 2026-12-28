@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -147,7 +146,7 @@ internal fun resolveColumnCount(
             is KsColumns.Adaptive -> {
                 val available = availableCrossAxisPx(containerWidthPx, contentPadding, layoutDirection, density)
                 val spacing = layout.effectiveColumnSpacing.roundToPx()
-                val minWidth = columns.minItemWidth.coerceAtLeast(1.dp).roundToPx()
+                val minWidth = columns.effectiveMinItemWidth.roundToPx()
                 max((available + spacing) / (minWidth + spacing), 1)
             }
         }

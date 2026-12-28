@@ -118,12 +118,14 @@ final class KsSafeAreaTests: XCTestCase {
         }
     }
 
-    func test上端の安全領域の下へ送った行の中身は押し下げられない() async {
+    func test上端と下端の安全領域に重なる行は高さが変わらず中身が押し下げられない() async {
         let controller = makeGroupedController(rows: makeRows([("果物", 60)]), pinnedHeaders: false)
         let window = showFullScreen(controller)
         defer { window.isHidden = true }
         let safeTop = controller.collectionView.safeAreaInsets.top
+        let safeBottom = controller.collectionView.safeAreaInsets.bottom
         XCTAssertGreaterThan(safeTop, 0, "表示先が上端の安全領域を持っていません")
+        XCTAssertGreaterThan(safeBottom, 0, "表示先が下端の安全領域を持っていません")
         await waitForItems(60, in: controller)
         await settleLayout(in: controller)
 
@@ -137,6 +139,17 @@ final class KsSafeAreaTests: XCTestCase {
         XCTAssertEqual(row.height, Self.rowHeight, accuracy: 0.5, "行の高さが変わっています")
         await waitUntil("行の中身の位置", value: { cellContentTop(offset: 10, in: controller) }) {
             $0.map { abs($0) < 0.5 } ?? false
+        }
+
+        // 同じ位置で、表示範囲の下端の行は下端の安全領域に重なる。重なった分が高さに入ると、
+        // 行が伸びて重なりがさらに増え、測るたびに高さが変わる。
+        let visible = controller.collectionView.bounds
+        let bottomRows = itemFrames(in: controller, offsets: Array(11..<60)).filter {
+            $0.minY < visible.maxY && $0.maxY > visible.maxY - safeBottom
+        }
+        XCTAssertFalse(bottomRows.isEmpty, "下端の安全領域に重なる行がありません")
+        for bottomRow in bottomRows {
+            XCTAssertEqual(bottomRow.height, Self.rowHeight, accuracy: 0.5, "下端の行の高さが安全領域の分だけ増えています")
         }
     }
 

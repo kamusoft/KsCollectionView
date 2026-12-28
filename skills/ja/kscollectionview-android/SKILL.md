@@ -24,7 +24,7 @@ KsCollectionView は、リストとグリッドの画面を作るための UI �
 | 末尾に近づいたら続きを読み込む、読み込み中・失敗・終端・空の表示を出す | [references/paging.md](references/paging.md) |
 | Pull to Refresh を付ける、自分のコードから読み込み直す、読み込み中の表示の色を決める、ページングの状態を持つモデルを書く、実行中の読み込みが取り消される時機を知る、ページングを付けた一覧をシステムバーの裏まで広げる | [references/paging.md](references/paging.md) |
 | ドラッグ & ドロップで項目を並べ替える (グループをまたぐ移動を含む)、動かせる項目と置ける場所を限る、ソートしている一覧を並べ替える、ドラッグ中に保留されるものを知る、TalkBack に移動の操作を出す | [references/reorder.md](references/reorder.md) |
-| リモート・ファイル・ドローアブルリソースの画像をセルに表示する、もうすぐ表示される項目の画像を先読みする、URL が変わる画像にキーを使う、画像のキャッシュを操作する (ライブラリの起動時の初期化が要ります。「導入」を参照)、Coil 自身の Composable を `KsImage` と並べて使う | [references/images.md](references/images.md) |
+| リモート・ファイル・ドローアブルリソースの画像をセルに表示する、もうすぐ表示される項目の画像を先読みする、URL が変わる画像に画像のキーを使う、画像のキャッシュを操作する (キャッシュの操作は、ライブラリが自分で登録する起動時の初期化を使います。自分で書くものはありません。この登録を外すと、キャッシュの操作だけが効かなくなります。「導入」を参照)、Coil 自身の Composable を `KsImage` と並べて使う | [references/images.md](references/images.md) |
 
 次のものには、ライブラリの API がありません。探さないでください: 横スクロール、行のスワイプの操作、選択や複数選択のモード、複数の列にまたがる項目、段違いのグリッド、グループの折りたたみ、グループのフッター、スクロール位置の読み取りやスクロールのコールバック (内部の `LazyGridState` は公開していません)、グループの見出しへのスクロール、先頭へ向かって前のページを読み込むこと、差分のアニメーションの調整や無効化、Jetpack Paging 3 (一覧が受け取るのはプレーンな `List` で、`LazyPagingItems` ではありません)。グループの見出しは自分の Composable なので、見出しのタップは、そこに置いた `clickable` なもので受けます。
 
@@ -50,9 +50,9 @@ Android Gradle Plugin と Kotlin の下限は示していません。ライブ�
 
 公開している名前は、すべて package `jp.kamusoft.kscollectionview` にあります。使う名前を、ここから import します。下位の package はありません。型も関数も (`rememberKsScrollController` も)、すべて `jp.kamusoft.kscollectionview.<name>` の形で import します。このアーティファクトが自分のモジュールに届けるものと、届けないものは、次のとおりです。
 
-- Compose Runtime・Compose UI・Compose Foundation Layout と、Coil の Compose 向けのアーティファクト (`io.coil-kt.coil3:coil-compose`) は、Compose の版をそろえる Compose BOM と一緒に、ライブラリを通して compile classpath に届きます。自分のモジュールも Compose BOM を宣言しているときは、Gradle が、Compose のライブラリごとに、2 つのうち新しいほうの版を選びます。
+- Compose Runtime・Compose UI・Compose Foundation Layout と、Coil の Compose 向けのアーティファクト (`io.coil-kt.coil3:coil-compose`) は、Compose の版をそろえる Compose BOM と一緒に、ライブラリを通して compile classpath に届きます。自分のモジュールも Compose BOM を宣言しているときは、Gradle が、Compose のライブラリごとに、2 つのうち新しいほうの版を選びます。Kotlin coroutines (`kotlinx-coroutines-core` と `kotlinx-coroutines-android`) も、Compose Runtime の依存として compile classpath に届くので、例の `kotlinx.coroutines` の名前のために依存を足す必要はありません。
 - Compose Foundation (`BasicText`・`clickable` など) と Material 3 (`Text`・`Button` など) は、ライブラリの内側で使っていますが、利用する側のコードには届けません。自分の Composable で使うときは、いつもどおり `androidx.compose.foundation:foundation` や `androidx.compose.material3:material3` を、版を書かずに自分のモジュールの依存に書きます。
-- Coil (オープンソースの画像読み込みライブラリ。メジャー 3 系) と、OkHttp を使うそのネットワークの取得の機能は、ライブラリと一緒に入ります。Coil を自分で依存に書く必要はなく、準備のコードも要りません。ライブラリは、Coil のアプリ全体のローダーをそのまま使い、差し替えません。そのため、自分で行ったローダーの設定 (Coil の `SingletonImageLoader.Factory`。要求のヘッダーを足すなど) は、ライブラリの画像にも効きます。
+- Coil (オープンソースの画像読み込みライブラリ。メジャー 3 系) と、OkHttp を使うそのネットワークの取得の機能は、ライブラリと一緒に入ります。Coil を自分で依存に書く必要はなく、準備のコードも要りません。Coil には、画像を取得してキャッシュする、アプリ全体で 1 つの窓口 (Coil の言葉で「ローダー」) があります。ライブラリは、このローダーをそのまま使い、差し替えません。そのため、自分で行ったローダーの設定 (Coil の `SingletonImageLoader.Factory`。要求のヘッダーを足すなど) は、ライブラリの画像にも効きます。この設定の書き方は Coil の API なので、Coil の文書に従ってください。
 - ライブラリのために、R8 や ProGuard の規則を足す必要はありません。
 - リモートの画像を読み込むには、アプリのマニフェストに `android.permission.INTERNET` の権限が要ります。ライブラリは、この権限を足しません。
 - ライブラリは、マニフェストのマージを通して、`androidx.startup` の初期化を 1 つ登録します。そのために書くものはありません。自分のマニフェストから `androidx.startup.InitializationProvider` を取り除かないことだけを守ってください ([references/images.md](references/images.md) を参照)。
@@ -107,9 +107,9 @@ fun ItemListScreen(modifier: Modifier = Modifier) {
 - 末尾のブロックは、`template { ... }` でテンプレートを宣言するだけの場所です。ブロック自体は Composable ではないので、Composable の呼び出しは、`template` に渡すラムダの中に書きます。
 - `KsCollectionView` は自分で縦にスクロールし、セルの高さは中身から決まります。`KsCollectionView` には、上限のある高さを与えます (`Modifier.fillMaxSize()` や、`Column` の中の `Modifier.weight(1f)`)。縦にスクロールするほかの入れ物の中には置きません。
 
-この Skill が使う言葉: 「配列」は、渡す `List` のことです (Kotlin の `Array` のことではありません)。「項目」は、その要素 1 つです。「セル」は、ライブラリが項目 1 つのために画面に作る入れ物です。「行」は、テンプレートがセルの中に描くものです。グリッドでも行と呼びます。ただし layout.md の間隔の決まりでは、「行」は横に並ぶセルの 1 段を指します。「一覧」は、layout が何であっても、画面の上の `KsCollectionView` 1 つのことです。「キー」だけでは使いません。`key` のラムダが返すのは項目の「ID」、`template` のラムダが返すのは「テンプレートのキー」で、画像には「画像のキー」を付けられます。
+この Skill が使う言葉: 「配列」は、渡す `List` のことです (Kotlin の `Array` のことではありません)。「項目」は、その要素 1 つです。「セル」は、ライブラリが項目 1 つのために画面に作る入れ物です。「行」は、テンプレートがセルの中に描くものです。グリッドでも行と呼びます。ただし、グリッドについて書くとき、layout.md (間隔・グループの見出しの前後・セルの高さ) と paging.md (次のページを頼む時機) では、「行」が横に並ぶセルの 1 段を指すことがあります。「一覧」は、layout が何であっても、画面の上の `KsCollectionView` 1 つのことです。「キー」だけでは使いません。`key` のラムダが返すのは項目の「ID」、`template` のラムダが返すのは「テンプレートのキー」で、画像には「画像のキー」を付けられます。「利用する側」は、このライブラリを使ってアプリを作る開発者 (のコード) のことで、「利用者」は、そのアプリを操作する人のことです。
 
-ライブラリが自分で描く色 (リストの区切り線・スクロールインジケータ・画像の既定の表示) は、Material の配色ではなく、`isSystemInDarkTheme()` に従います。Material の配色の切り替えだけでダークにするアプリは、これらを自分で指定します。[references/layout.md](references/layout.md) と [references/images.md](references/images.md) を参照してください。
+ライブラリが自分で描く色 (リストの区切り線・スクロールインジケータ・画像の既定の表示) は、Material の配色ではなく、`isSystemInDarkTheme()` に従います。Material の配色の切り替えだけでダークにするアプリは、区切り線の色を自分で指定し、画像の既定の表示は自分のものに差し替えます。スクロールインジケータの色は指定できません。[references/layout.md](references/layout.md) と [references/images.md](references/images.md) を参照してください。
 
 この Skill の例は、文字とボタンに Material 3 を使い、Compose のほかに何も要らないよう、状態を Compose の `mutableStateOf` を持つプレーンなクラスに置いています。`ViewModel` でも同じです。状態をどこに持っていても、Composable が今の配列と今の値を `KsCollectionView` に渡します。モデルの例には、見落としやすい import が 3 つ要ります。`by mutableStateOf(...)` のプロパティのための `androidx.compose.runtime.getValue` と `androidx.compose.runtime.setValue`、それに `kotlinx.coroutines.CancellationException` です。
 

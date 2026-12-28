@@ -62,6 +62,37 @@ internal final class KsHostingSupplementaryView: UICollectionReusableView {
         hostedView = view
     }
 
+    // 枠の大きさは、中身のホスティングビューに直接測らせる。自分の制約を解かせて測ると、中身を差し替えても前の
+    // 大きさの控えが返り、控えを捨てさせても、更新が重なると前の大きさのまま固まることがある (iOS 27.0)。
+    override func systemLayoutSizeFitting(
+        _ targetSize: CGSize,
+        withHorizontalFittingPriority horizontalFittingPriority: UILayoutPriority,
+        verticalFittingPriority: UILayoutPriority
+    ) -> CGSize {
+        guard let hostedView else {
+            return super.systemLayoutSizeFitting(
+                targetSize,
+                withHorizontalFittingPriority: horizontalFittingPriority,
+                verticalFittingPriority: verticalFittingPriority
+            )
+        }
+        return hostedView.systemLayoutSizeFitting(
+            targetSize,
+            withHorizontalFittingPriority: horizontalFittingPriority,
+            verticalFittingPriority: verticalFittingPriority
+        )
+    }
+
+    // 今の中身で決まる枠の高さを、中身を外さずに測る。中身を載せていなければ nil を返す。
+    func measuredHeight() -> CGFloat? {
+        guard let hostedView else { return nil }
+        // 中身の View が自分で観測しているモデルの変化は、描き直すまで大きさに反映されない。先に反映させる。
+        hostedView.layoutIfNeeded()
+        let attributes = UICollectionViewLayoutAttributes()
+        attributes.frame = CGRect(origin: .zero, size: bounds.size)
+        return preferredLayoutAttributesFitting(attributes).size.height
+    }
+
     func clear() {
         hostedView?.removeFromSuperview()
         hostedView = nil

@@ -1,0 +1,29 @@
+利用者役のリリースビルド (python3 scripts/ci/verify-consumer-ios.py --mode local) の出力の抜粋
+どの回も、何も無い状態から本体をコンパイルしている (SwiftCompile の行が 24 行)。パスは、一時のディレクトリの部分を <作業用> に置き換えた
+
+== 修正前 (a1f4ca5。Xcode 27.3・Swift 6.4.4) ==
+Simulator 向けの x86_64・arm64 と、実機向けの arm64 の 3 回のコンパイルで、同じ 2 件が出る。本ライブラリの警告はこの 2 件だけ
+
+<作業用>/KsCollectionView-SPM/Sources/KsCollectionView/KsCollectionViewController+Reorder.swift:256:47: warning: passing non-Sendable parameter 'work' to function expecting a '@Sendable' closure
+252 | 
+253 |     // ドロップのセッションが終わった後に行う処理を控える。すでに終わっていれば次の周回で行う。
+254 |     func runAfterReorderDropSession(_ work: @escaping () -> Void) {
+    |                                       `- note: parameter 'work' is implicitly non-Sendable
+255 |         guard let drag = reorderDrag, !drag.hasDropSessionEnded else {
+256 |             DispatchQueue.main.async(execute: work)
+    |                                               `- warning: passing non-Sendable parameter 'work' to function expecting a '@Sendable' closure
+257 |             return
+258 |         }
+
+<作業用>/KsCollectionView-SPM/Sources/KsCollectionView/KsCollectionViewController.swift:2723:47: warning: converting non-Sendable function value to '@MainActor @Sendable @convention(block) () -> Void' may introduce data races
+2721 |             apply()
+2722 |         case .nextRunLoop:
+2723 |             DispatchQueue.main.async(execute: apply)
+     |                                               `- warning: converting non-Sendable function value to '@MainActor @Sendable @convention(block) () -> Void' may introduce data races
+2724 |         case .afterDropSession:
+2725 |             runAfterReorderDropSession(apply)
+** BUILD SUCCEEDED ** (Simulator 向け・実機向けの両方)
+
+== 修正後 ==
+Xcode 27.3 (27C47・Swift 6.4.4): "warning:" の行 0 件 / SwiftCompile の行 24 行 / BUILD SUCCEEDED 2 回
+Xcode 27.0 (27A266a): "warning:" の行 0 件 / SwiftCompile の行 24 行 / BUILD SUCCEEDED 2 回

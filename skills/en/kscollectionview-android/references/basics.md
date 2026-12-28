@@ -38,7 +38,7 @@ Rules:
 - `KsCollectionView` also takes `layout` and `contentPadding` (see [layout.md](layout.md)). Without them you get a one-column list with separators and no padding.
 - The list scrolls vertically. The template lambda may call any composable; the height of the row is measured from its content.
 - A list with no items shows nothing of its own (an empty-list display exists only with paging, see [paging.md](paging.md)). For a list without paging, show your own composable while the array is empty, in place of the list or in a `Box` on top of it.
-- A row whose natural width is smaller than the item width is centered horizontally. Give the row `Modifier.fillMaxWidth()` to make it fill the width, as the examples do.
+- A row whose natural width is smaller than the cell width is centered horizontally. Give the row `Modifier.fillMaxWidth()` to make it fill the width, as the examples do.
 - The trailing block has the receiver `KsCollectionViewScope<Item>`, which offers only `template` (`Item` is the type parameter and stands for your item type). The scope carries the `@DslMarker` annotation `@KsCollectionDsl`; you use neither name yourself.
 - You may create the lambdas and the values `KsGroups(...)`, `KsPaging(...)`, and `KsReorder(...)` inline on every recomposition, as the examples do. No `remember` is needed: a new instance that does the same thing is not treated as a change.
 
@@ -154,7 +154,10 @@ fun EditableContactListScreen(model: ContactListModel, modifier: Modifier = Modi
 What the library guarantees:
 
 - Items with the same ID and different content (`rename` above) keep their cell; only that cell's content is recomposed.
-- While the start of the content is visible, an item inserted at the start of the array appears inside the visible range with an animation, and the list stays at the start. The same holds for the end. A list with paging replaces the rule for the end (see [paging.md](paging.md)).
+- While the start of the content (the top of the header for the whole collection, if there is one) is visible, an item inserted at the start of the array appears inside the visible range with an animation, and the list stays at the start. The same holds while the end of the content (the bottom of the footer for the whole collection, if there is one) is visible and items are added at the end: the list stays at the end. An end counts as visible when the list is less than 1 px away from it. The rule for the end differs for a list whose content fits on the screen (next item) and for a list with paging (see [paging.md](paging.md)).
+- A list whose whole content fits on the screen shows both the start and the end. When items are added only at the end of such a list, it stays at the end if the height of the added part fits within the height of the list (a list that grows one item at a time keeps following the end after it overflows the screen), and otherwise it stays at the start without moving. A single added item taller than the screen also leaves it at the start. Once it stays at the start, later insertions do not follow the end. When items are added at both the start and the end, the list stays at the start. To show the end, call `scrollToEnd()` on the controller in the same processing that replaces the array (see "Scroll from code").
+- Even for a list that fits, the above does not always apply in these cases. A replacement that also puts new items between existing ones may move to the end even though more than a screen was added (only what comes after the last existing item counts as added). When the added part is about one screen high, when unusually tall items exist only off screen, or when existing items fill the screen and not one of many added items is visible, which of the two happens is not promised.
+- When items arrive in a list without paging that has no items and shows the start, they are shown from the start.
 - Only the cells in and near the visible range are composed. Memory does not grow in proportion to the number of items.
 
 Rules:
@@ -283,9 +286,9 @@ fun ScrollableContactListScreen(contacts: List<Contact>, modifier: Modifier = Mo
 
 | Command | Meaning |
 |---|---|
-| `scrollTo(id, position, animated)` | Scroll to the item with that ID. `position` is a `KsScrollPosition`: `Start` (default) puts the item at the top of the visible range, `Center` in the middle, `End` at the bottom |
-| `scrollToStart(animated)` | Scroll to the start of the content (the top of the header, if there is one) |
-| `scrollToEnd(animated)` | Scroll to the very end of the content, including what lies below the last item (the footer, and the "next page failed" and "end of list" paging displays) (on iOS the same command stops with the last item at the bottom of the visible range and does not bring a footer into view) |
+| `scrollTo(id, position, animated)` | Scroll to the item with that ID. `position` is a `KsScrollPosition`: `Start` (default) puts the top of the item at the top, `Center` puts the item in the middle, `End` puts its bottom at the bottom |
+| `scrollToStart(animated)` | Scroll to the start of the content. The top `contentPadding` and the header are visible there |
+| `scrollToEnd(animated)` | Scroll until the bottom of the last thing in the content sits at the bottom, even when it is tall. That includes what lies below the last item (the footer, and the "next page failed" and "end of list" paging displays), also when there are no items. (On iOS the same command stops with the last item at the bottom, does not bring a footer into view, and does nothing with no items) |
 
 `animated` defaults to `true` in all three.
 
@@ -293,11 +296,14 @@ What the library guarantees:
 
 - A command runs after the latest array is on screen. If you append an item and call `scrollToEnd()` in the same function, the list reaches the new last item.
 - Commands sent to a connected controller run in the order they were sent, and none is lost because an update or an earlier animation is in progress. A later command interrupts the animation of an earlier one, so the final position is that of the last command.
+- A later command moves on from where the list is.
 - Two kinds of command have no effect, and neither crashes: a command for an ID that is not in the array when it runs, and a command sent while the controller is not connected to a list (it is not kept for later).
-- Positions are measured inside `contentPadding`: `Start` puts the top of the item at the lower edge of the top padding, and `End` puts its bottom at the upper edge of the bottom padding. (On iOS the item goes to the edge of the list itself.) A position that cannot be reached is clamped to the scrollable range, so items near either end stop at the end.
+- "Top", "middle", and "bottom" in the table refer to the list without its top and bottom `contentPadding`: the item lands inside the padding. The top and bottom of an item are those of its cell, without the spacing around it. When the item is taller than that range, `Center` and `End` place it like `Start`, so that its beginning is visible. A position that cannot be reached is clamped to the scrollable range, so items near either end stop at the end.
 - A scroll caused by a command checks the paging condition like any other scroll (see [paging.md](paging.md)).
 - The scroll position cannot be read: there are no scroll callbacks, and the internal `LazyGridState` is not exposed.
-- With pinned group headers, `Start` places the item just below the pinned header, not behind it.
+- With pinned group headers, `Start` places the item just below the pinned header or below the top `contentPadding`, whichever reaches lower.
+- On a list extended under the system bars, a pinned header stops below the status bar, so the item placed below it is not hidden. Without pinned headers the system bars do not enter the position: put the height of the bar into `contentPadding` (see [layout.md](layout.md)), or the target ends up behind the bar.
+- Two limits of animated commands to an item that is not on screen yet. An animated `Center` or `End` to a tall item may stop with the item centered or bottom-aligned, so that its beginning is off screen. And because the height of the item is an estimate until it arrives, `Center`, `End`, and `Start` below a pinned header can end slightly off: the library does not scroll back after overshooting, and leaves differences of 4 dp or less.
 
 Rules:
 
@@ -318,13 +324,15 @@ For input that is a programming mistake, the library stops in debug builds so th
 | A `key` that returns a type that cannot be saved in a `Bundle` | Exception | The library logs the warning and goes on, but Compose itself may throw when the item is first shown. Always return a savable type |
 | The same group value at two separate places in the array (see [layout.md](layout.md)) | Exception | The items stay in array order and are shown as separate groups |
 | A group value of a type that cannot be saved in a `Bundle` (see [layout.md](layout.md)) | Exception | Same as for `key` |
-| A negative spacing in the layout (see [layout.md](layout.md)) | Exception | Treated as 0 |
-| A column count of 0 or less (see [layout.md](layout.md)) | Exception | Treated as 1 column |
-| A `minItemWidth` of 0 or less in `KsColumns.Adaptive` (see [layout.md](layout.md)) | Exception | Treated as 1 dp |
+| A negative or non-finite (`Dp.Unspecified`, infinite) spacing in the layout (see [layout.md](layout.md)) | Exception | Treated as 0 |
+| A column count of 0 or less (see [layout.md](layout.md)) | Exception | Treated as 1 column. With counts per orientation, only the wrong side |
+| A `minItemWidth` of 0 or less, or `Dp.Unspecified`, in `KsColumns.Adaptive` (see [layout.md](layout.md)) | Exception | Treated as 1 dp |
 | A paging threshold that is negative or not finite (see [paging.md](paging.md)) | Exception | Treated as 0 |
 | A fixed prefetch width that is 0, negative, not finite, or `Dp.Unspecified` (see [images.md](images.md)) | Exception | The resource is treated as having no width |
 | An empty string as an image key (see [images.md](images.md)) | Exception | Treated as having no key |
 | A resource ID in `KsImageSource.Resource` that cannot be read as a drawable (see [images.md](images.md)) | Exception | The failure display is shown |
 | A `KsScrollController` command sent from a thread other than the main thread | Exception | Logged; do not rely on what happens next |
+
+Layout values are checked when the list is displayed with them, not when you create the `KsLayout`. A `minItemWidth` greater than 0 but below 1 dp is used as 1 dp, and a `minItemWidth` of `Dp.Infinity` gives a single column; neither is invalid input. `Dp.Unspecified` is invalid input both as a spacing and as `minItemWidth`: it cannot be used to mean "not specified" or "the default".
 
 Scroll commands for a missing ID or an unconnected controller are not invalid input, because they can happen legitimately when a deletion races with the command. They are ignored in both configurations.

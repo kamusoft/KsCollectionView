@@ -1,6 +1,6 @@
 import UIKit
 
-// エンジンが使う compositional layout。項目の配置は compositional layout に任せ、次の 2 つだけを足す。
+// エンジンが使う compositional layout。項目の配置は compositional layout に任せ、次の 3 つだけを足す。
 //
 // 1. 塊に割れたグループの見出しを、グループ全体で 1 つの見出しとして固定する (ios/ADR-0010)。
 //    compositional layout の固定はセクション (内部の塊) 単位で、そのままでは塊の境目で見出しが
@@ -13,12 +13,15 @@ import UIKit
 //    差分の適用のアニメーションの中で表示範囲も一緒に動くよう、更新のアニメーションの中で表示位置を動かす。
 //    更新の後の位置を問い合わせる `targetContentOffset(forProposedContentOffset:)` の戻り値は、
 //    差分の適用では使われない。
+// 3. 項目が 0 件のときのページングの表示の場所を、ルートのヘッダーとフッターの間に空ける (core/ADR-0039)。
+//    項目の無いセクションの余白は場所を取らないため、フッターの枠の位置と内容の長さを書き換えて空ける。
 internal final class KsCompositionalLayout: UICollectionViewCompositionalLayout {
     // 見出しを固定する構成のときに書き換えの材料を返す。固定しないときは nil を返す。
     var groupHeaderPinning: (() -> KsGroupHeaderPinning?)?
 
-    // 次の更新の後に表示範囲を留める端。差分を適用する間だけ設定する。
-    var edgeToKeepAfterUpdate: KsContentEdge?
+    // 次の更新の後に表示範囲を留める端を返す。差分を適用する間だけ設定する。新しく見える項目が測られてから
+    // 決められるよう、更新のアニメーションの中で呼ぶ。
+    var edgeToKeepAfterUpdate: (() -> KsContentEdge?)?
 
     // 引っ張って始めた取り直しの間に、一覧が上端へ足している余白 (上端の安全領域の分)。固定する位置は
     // この余白の分だけ下がった表示範囲の上端を基準にするため、安全領域と二重に数えないよう差し引く。
@@ -27,7 +30,43 @@ internal final class KsCompositionalLayout: UICollectionViewCompositionalLayout 
     // 見せない項目。並べ替えで置かずに終え、持ち上げた項目が元の位置へ戻る動きの間だけ、元の位置のセルを隠す。
     var hiddenItemIndexPath: IndexPath?
 
+    // 項目が 0 件のときのページングの表示のために、ルートのヘッダーとフッターの間に空ける高さ。項目がある間は 0。
+    // 差分の適用と同時に変えるときは直接書き換え、それ以外は `updateEmptyDisplayHeight(_:)` で変える。
+    var emptyDisplayHeight: CGFloat = 0
+
+    // 空ける高さを変え、フッターの位置と内容の長さを求め直させる。
+    //
+    // 全体を無効化すると、ルートのヘッダー / フッターの枠が推定の高さに戻り、下へスクロールした位置が先頭へ飛ぶ。
+    // 表示範囲の変化に使う無効化の内容を渡して、測った高さを保ったまま位置だけを求め直させる。
+    func updateEmptyDisplayHeight(_ height: CGFloat) {
+        guard emptyDisplayHeight != height else { return }
+        emptyDisplayHeight = height
+        guard let collectionView else { return }
+        invalidateLayout(with: invalidationContext(forBoundsChange: collectionView.bounds))
+    }
+
+    override var collectionViewContentSize: CGSize {
+        var size = super.collectionViewContentSize
+        size.height += emptyDisplayHeight
+        return size
+    }
+
     override func layoutAttributesForElements(in rect: CGRect) -> [UICollectionViewLayoutAttributes]? {
+        guard emptyDisplayHeight > 0 else { return itemAndHeaderAdjustedAttributes(in: rect) }
+        // フッターは空けた高さの分だけ下にあるため、範囲に入るかを動かした後の位置で決め直す。
+        var attributes = itemAndHeaderAdjustedAttributes(in: rect)?.filter {
+            $0.representedElementKind != KsSupplementaryKind.rootFooter
+        } ?? []
+        if let footer = layoutAttributesForSupplementaryView(
+            ofKind: KsSupplementaryKind.rootFooter,
+            at: IndexPath(index: 0)
+        ), footer.frame.intersects(rect) {
+            attributes.append(footer)
+        }
+        return attributes
+    }
+
+    private func itemAndHeaderAdjustedAttributes(in rect: CGRect) -> [UICollectionViewLayoutAttributes]? {
         guard let attributes = super.layoutAttributesForElements(in: rect) else { return nil }
         let pinning = groupHeaderPinning?()
         guard pinning != nil || hiddenItemIndexPath != nil else { return attributes }
@@ -61,6 +100,11 @@ internal final class KsCompositionalLayout: UICollectionViewCompositionalLayout 
         at indexPath: IndexPath
     ) -> UICollectionViewLayoutAttributes? {
         let original = super.layoutAttributesForSupplementaryView(ofKind: elementKind, at: indexPath)
+        if elementKind == KsSupplementaryKind.rootFooter, emptyDisplayHeight > 0 {
+            guard let shifted = original?.copy() as? UICollectionViewLayoutAttributes else { return original }
+            shifted.frame.origin.y += emptyDisplayHeight
+            return shifted
+        }
         guard
             let original,
             elementKind == KsSupplementaryKind.groupHeader,
@@ -75,7 +119,7 @@ internal final class KsCompositionalLayout: UICollectionViewCompositionalLayout 
     // 同じアニメーションで表示範囲が動く (core/ADR-0018)。
     override func finalizeCollectionViewUpdates() {
         super.finalizeCollectionViewUpdates()
-        guard let edge = edgeToKeepAfterUpdate, let collectionView else { return }
+        guard let edge = edgeToKeepAfterUpdate?(), let collectionView else { return }
         let insets = collectionView.adjustedContentInset
         let top = -insets.top
         let target: CGFloat
@@ -87,6 +131,28 @@ internal final class KsCompositionalLayout: UICollectionViewCompositionalLayout 
         }
         guard abs(collectionView.contentOffset.y - target) >= 0.5 else { return }
         collectionView.contentOffset = CGPoint(x: collectionView.contentOffset.x, y: target)
+        if edge == .bottom {
+            moveVisiblePinnedGroupHeaders(in: collectionView)
+        }
+    }
+
+    // 表示位置を動かした分だけ、見えている固定の見出しも同じアニメーションの中で動かす。
+    //
+    // 固定する位置は表示位置から決まるが、UIKit が見出しを置き直すのは次のレイアウトで、そのときに付く動きは、
+    // ここで表示位置に付く動きと長さも加速も違うことがある (iOS 27)。揃えないと、動きの間、固定中の見出しが
+    // 止まる位置から外れて描かれる。高さは次のレイアウトに任せ、上端だけを合わせる。
+    private func moveVisiblePinnedGroupHeaders(in collectionView: UICollectionView) {
+        guard groupHeaderPinning?() != nil else { return }
+        let kind = KsSupplementaryKind.groupHeader
+        for indexPath in collectionView.indexPathsForVisibleSupplementaryElements(ofKind: kind) {
+            guard
+                let header = collectionView.supplementaryView(forElementKind: kind, at: indexPath),
+                let attributes = layoutAttributesForSupplementaryView(ofKind: kind, at: indexPath)
+            else {
+                continue
+            }
+            header.center.y += attributes.frame.minY - header.frame.minY
+        }
     }
 
     // ドラッグ & ドロップで置く先の隙間が動いたときに、隙間の位置を受け取る。UIKit は隙間を動かすたびに
@@ -127,6 +193,25 @@ internal final class KsCompositionalLayout: UICollectionViewCompositionalLayout 
             ofKind: KsSupplementaryKind.groupHeader,
             at: IndexPath(item: 0, section: section)
         )
+    }
+
+    // グループの見出しの枠の高さを変える。
+    //
+    // 自己サイズの結果を伝える経路で渡し、表示位置を動かさずに下の行を動かす。見出しを名指しで無効化すると、枠が
+    // いったん推定の高さに戻り、その差の分だけ表示位置が動く。固定しない見出しと表示範囲の外の見出しでは、
+    // UIKit と同じ順に `shouldInvalidateLayout` へ先に渡さないと、新しい高さが使われない。
+    func setGroupHeaderHeight(_ height: CGFloat, section: Int, contentOffsetAdjustment: CGFloat = 0) {
+        guard
+            let original = unadjustedGroupHeaderAttributes(section: section),
+            let preferred = original.copy() as? UICollectionViewLayoutAttributes
+        else {
+            return
+        }
+        preferred.size.height = height
+        guard shouldInvalidateLayout(forPreferredLayoutAttributes: preferred, withOriginalAttributes: original) else { return }
+        let context = invalidationContext(forPreferredLayoutAttributes: preferred, withOriginalAttributes: original)
+        context.contentOffsetAdjustment.y += contentOffsetAdjustment
+        invalidateLayout(with: context)
     }
 
     // グループ全体で 1 つの見出しとして固定した属性を作る。キャッシュされた属性を書き換えないよう複製する。

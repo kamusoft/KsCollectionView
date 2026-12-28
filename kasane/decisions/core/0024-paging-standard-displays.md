@@ -4,6 +4,7 @@ title: ページングの標準の表示は読み込み中の 2 つだけをア�
 status: accepted
 date: 2026-09-27
 amends: 0005
+amended-by: 0039
 ---
 
 ## Context

@@ -96,7 +96,7 @@ struct ItemListScreen: View {
 - 機能は、`.onItemTap`・`.groups`・`.paging`・`.reorder` のような、`KsCollectionView` 自身が持つ modifier で足します。これらは `KsCollectionView` を返すので、`KsCollectionView(...)` の式のすぐ後ろ、SwiftUI の modifier (`.refreshable`・`.ignoresSafeArea()`・`.frame` など) より前に書きます。SwiftUI の modifier の後ろでは値が `KsCollectionView` でなくなり、ライブラリの modifier はコンパイルできません。
 - セルの高さは、中身から決まります。行の高さは指定しません。
 
-この Skill が使う言葉: 「項目」は、配列の要素 1 つです。「セル」は、ライブラリが項目 1 つのために画面に作る入れ物で、再利用されます (画面の外へ出たセルは、ほかの項目に使い回されます)。「行」は、クロージャがセルの中に描く View です。グリッドでも行と呼びます。ただし layout.md の間隔の決まりでは、「行」は横に並ぶセルの 1 段を指します。「一覧」は、layout が何であっても、画面の上の `KsCollectionView` 1 つのことで、「配列」は、そこに渡すものです。
+この Skill が使う言葉: 「項目」は、配列の要素 1 つです。「セル」は、ライブラリが項目 1 つのために画面に作る入れ物で、再利用されます (画面の外へ出たセルは、ほかの項目に使い回されます)。「行」は、クロージャがセルの中に描く View です。グリッドでも行と呼びます。ただし layout.md の間隔の決まりでは、「行」は横に並ぶセルの 1 段を指します。「一覧」は、layout が何であっても、画面の上の `KsCollectionView` 1 つのことで、「配列」は、そこに渡すものです。「利用する側」は、このライブラリを使ってアプリを作る開発者 (のコード) のことで、「利用者」は、そのアプリを操作する人のことです。
 
 この Skill の例は、iOS 16 向けにコンパイルできるよう、モデルを `ObservableObject` で書いています。`@Observable` マクロで書いたモデル (iOS 17 以上) も使えますが、違いが 1 つあります。SwiftUI が `body` を評価し直すのは、`body` 自身が読んだプロパティについてだけです。行のクロージャ・ヘッダー・ページングの表示の中でしか読まないプロパティは追跡されないので、`body` の中でも読んでください。行とグループの見出しでは、`.observedValue(_:)` に渡せば、それで読んだことになります ([references/basics.md](references/basics.md) を参照)。
 

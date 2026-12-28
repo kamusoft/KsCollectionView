@@ -24,6 +24,18 @@ final class KsLayoutMetricsTests: XCTestCase {
         XCTAssertEqual(count, 2)
     }
 
+    func testAdaptiveは1ポイントに満たない最小幅を1ポイントとして扱い無限大なら1列にする() {
+        for (minItemWidth, expected) in [(0.5, 390), (1e-20, 390), (1, 390), (.infinity, 1)] as [(Double, Int)] {
+            let count = KsLayoutMetrics.columnCount(
+                for: .adaptive(minItemWidth: minItemWidth),
+                containerSize: CGSize(width: 390, height: 844),
+                horizontalPadding: 0,
+                columnSpacing: 0
+            )
+            XCTAssertEqual(count, expected, "最小幅 \(minItemWidth) の列数が違います")
+        }
+    }
+
     func test向き別列数はコンテナ縦横比で切り替える() {
         let columns = KsGridColumns.fixed(portrait: 2, landscape: 4)
 

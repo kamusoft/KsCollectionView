@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -32,6 +33,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -541,20 +543,43 @@ internal class KsCollectionViewGroupingTest {
         }
     }
 
-    /** 負の間隔は release ビルドでは 0 として表示を継続し、警告ログを出す。 */
+    /** 負の間隔と有限でない間隔は、release ビルドでは 0 として表示を継続し、警告ログを出す。 */
     @Test
-    fun negativeGroupSpacingIsZeroInRelease() {
+    fun invalidSpacingsAreZeroInRelease() {
         KsDiagnostics.debugOverride = false
+        // list と grid では警告の文が違うため、交互に差し替えると layout 値ごとに警告が出る。
+        val layouts = listOf((-4).dp, Dp.Unspecified, Dp.Infinity).flatMap { value ->
+            listOf(
+                KsLayout.List(rowSpacing = value, groupSpacing = value, headerItemSpacing = value),
+                KsLayout.Grid(
+                    columns = KsColumns.Fixed(2),
+                    rowSpacing = value,
+                    columnSpacing = value,
+                    groupSpacing = value,
+                    headerItemSpacing = value,
+                ),
+            )
+        }
+        var layout by mutableStateOf<KsLayout>(KsLayout.List(rowSpacing = 8.dp))
+        setGroupedContent(foods("果物" to 3, "野菜" to 1), layoutProvider = { layout })
 
-        setGroupedContent(
-            foods("果物" to 2, "野菜" to 2),
-            layout = KsLayout.List(groupSpacing = (-4).dp, headerItemSpacing = (-4).dp),
-        )
+        for (invalid in layouts) {
+            ShadowLog.clear()
+            layout = invalid
+            composeTestRule.waitForIdle()
 
-        assertNear(bottomOf("果物-1"), topOf("header-野菜"), "グループ間の間隔は 0")
-        assertNear(bottomOf("header-果物"), topOf("果物-0"), "見出しの下の間隔は 0")
-        assertWarned("groupSpacing")
-        assertWarned("headerItemSpacing")
+            assertNear(bottomOf("header-果物"), topOf("果物-0"), "見出しの下の間隔は 0 ($invalid)")
+            assertNear(bottomOf("果物-1"), topOf("果物-2"), "行間は 0 ($invalid)")
+            assertNear(bottomOf("果物-2"), topOf("header-野菜"), "グループ間の間隔は 0 ($invalid)")
+            if (invalid is KsLayout.Grid) {
+                assertNear(containerWidth / 2, widthOf("果物-0"), "列間は 0 ($invalid)")
+                assertNear(containerWidth / 2, leftOf("果物-1"), "列間は 0 ($invalid)")
+                assertWarned("columnSpacing")
+            }
+            assertWarned("rowSpacing")
+            assertWarned("groupSpacing")
+            assertWarned("headerItemSpacing")
+        }
     }
 
     // ---- 区切り線 ----
@@ -870,6 +895,219 @@ internal class KsCollectionViewGroupingTest {
         assertNear(containerHeight, bottomOf("野菜-new"), "最後のグループの末尾に表示される")
     }
 
+    // ---- 全体が収まる一覧の末尾への挿入 ----
+
+    /**
+     * 全体が収まる一覧 (先頭と末尾の両方を表示中) の末尾へ、1 画面に収まらない分を足すと、先頭のままになる。
+     * 途中のフレームでも動かない。足した行の高さは前からある行と違うことがあるため、件数だけでは決まらない場合も並べる。
+     */
+    @Test
+    fun appendBeyondViewportToFittingListStaysAtStart() {
+        val many = List(50) { 50.dp }
+        for (
+            case in listOf(
+                ShortListAppend("list", initial = listOf(120.dp), added = many),
+                ShortListAppend("グリッド", initial = listOf(120.dp, 120.dp), added = many, layout = KsLayout.Grid(KsColumns.Fixed(2))),
+                ShortListAppend("新しいグループ", initial = listOf(120.dp), added = many, addsGroup = true),
+                ShortListAppend("フッター", initial = listOf(120.dp), added = many, hasFooter = true),
+                ShortListAppend("終端の後", initial = listOf(120.dp), added = many, pagingState = KsPagingState.EndReached),
+                ShortListAppend("始めの項目が無くなる", initial = listOf(120.dp, 120.dp), added = many, removedCount = 1),
+                ShortListAppend("並び順も変わる", initial = listOf(120.dp, 120.dp), added = many, reversesInitial = true),
+                // 足した項目の一部が最終行の空きに入る。行の数で数えないと収まると誤る (実際は 750dp)。
+                ShortListAppend(
+                    "最終行に空きのあるグリッド", initial = listOf(450.dp), added = List(11) { 250.dp }, layout = KsLayout.Grid(KsColumns.Fixed(3)),
+                ),
+                ShortListAppend(
+                    "同じ行に高さの違う項目",
+                    initial = List(3) { 450.dp },
+                    added = List(15) { if (it % 3 == 0) 210.dp else 30.dp },
+                    layout = KsLayout.Grid(KsColumns.Fixed(3)),
+                ),
+                ShortListAppend(
+                    "1 件ずつのグループ",
+                    initial = List(12) { 120.dp },
+                    added = List(6) { 120.dp },
+                    layout = KsLayout.Grid(KsColumns.Fixed(4)),
+                    addsGroup = true,
+                    addedGroupSize = 1,
+                ),
+                ShortListAppend("前からある行より高い行", initial = listOf(40.dp), added = List(8) { 150.dp }),
+                ShortListAppend("1 画面より高い 1 件", initial = listOf(60.dp, 60.dp), added = listOf(900.dp)),
+                ShortListAppend("ちょうど 1 画面の一覧", initial = listOf(600.dp), added = many),
+            )
+        ) {
+            showShortList(case)
+            val scrolls = recordFrames(frames = 40, change = { case.isUpdated = true }) { canScrollBackward() }
+            assertTrue("${case.name}: 途中で先頭から動く (実測 $scrolls)", scrolls.none { it })
+            val firstTop = if (case.addsGroup) headerHeight else 0.dp
+            assertNear(firstTop, topOf(case.rows.first().first), "${case.name}: 先頭のまま")
+            assertTrue("${case.name}: 前提: 画面からあふれる", canScrollForward())
+        }
+    }
+
+    /** 足した分が 1 画面に収まるなら、画面からあふれても末尾に留まり、足した項目が見える。 */
+    @Test
+    fun appendWithinViewportToFittingListStaysAtEnd() {
+        for (
+            case in listOf(
+                ShortListAppend("list", initial = List(9) { 60.dp }, added = List(4) { 60.dp }),
+                ShortListAppend(
+                    "グリッド", initial = List(18) { 60.dp }, added = List(8) { 60.dp }, layout = KsLayout.Grid(KsColumns.Fixed(2)),
+                ),
+                ShortListAppend("新しいグループ", initial = List(9) { 60.dp }, added = List(4) { 60.dp }, addsGroup = true),
+                ShortListAppend(
+                    "終端の後", initial = List(9) { 60.dp }, added = List(4) { 60.dp }, pagingState = KsPagingState.EndReached,
+                ),
+                // 見出しは 1 度しか現れない。項目の数だけ数えると収まらないと誤る。
+                ShortListAppend(
+                    "高い見出し", initial = listOf(280.dp), added = List(6) { 40.dp }, addsGroup = true, addedHeaderHeight = 250.dp,
+                ),
+                ShortListAppend("前からある行より低い行", initial = listOf(500.dp), added = List(8) { 40.dp }),
+            )
+        ) {
+            showShortList(case)
+            composeTestRule.runOnUiThread { case.isUpdated = true }
+            composeTestRule.waitForIdle()
+            assertNear(containerHeight, bottomOf("added-${case.added.lastIndex}"), "${case.name}: 末尾に留まる")
+            assertTrue("${case.name}: 足した項目がすべて見える", topOf("added-0") >= 0.dp)
+            assertEquals("${case.name}: 前提: 画面からあふれる", true, canScrollBackward())
+        }
+    }
+
+    /** 短い状態から 1 件ずつ増える一覧は、画面からあふれた回もその後も末尾を追い続ける。 */
+    @Test
+    fun appendingOneByOneToFittingListKeepsFollowingEnd() {
+        val case = ShortListAppend("1 件ずつ", initial = List(9) { 60.dp }, added = emptyList())
+        showShortList(case)
+        case.isUpdated = true
+        repeat(5) { count ->
+            composeTestRule.runOnUiThread { case.added += 60.dp }
+            composeTestRule.waitForIdle()
+            assertNear(containerHeight, bottomOf("added-$count"), "${count + 1} 件目を足しても末尾が見える")
+        }
+    }
+
+    /** 先頭と末尾へ同時に入ったときは先頭を優先する。 */
+    @Test
+    fun insertionAtBothEndsOfFittingListStaysAtStart() {
+        val case = ShortListAppend(
+            "両端", initial = List(9) { 60.dp }, added = List(2) { 60.dp }, prepended = listOf(60.dp),
+        )
+        showShortList(case)
+        composeTestRule.runOnUiThread { case.isUpdated = true }
+        composeTestRule.waitForIdle()
+        assertNear(0.dp, topOf("prepended-0"), "先頭に足した項目が見える")
+    }
+
+    /** 先頭のままになる追加でも、一緒に出した末尾への命令で末尾を見せられる。 */
+    @Test
+    fun scrollToEndAfterAppendBeyondViewportReachesNewEnd() {
+        val case = ShortListAppend("命令", initial = listOf(120.dp), added = List(50) { 50.dp })
+        showShortList(case)
+        composeTestRule.runOnUiThread {
+            case.isUpdated = true
+            case.controller.scrollToEnd(animated = false)
+        }
+        awaitCommands(case.controller, 1)
+        assertNear(containerHeight, bottomOf("added-49"), "命令で新しい末尾に着く")
+    }
+
+    /** ルートのフッターだけを付けた 0 件の一覧に項目が届いても、先頭から見せる。 */
+    @Test
+    fun firstItemsWithOnlyRootFooterShowStart() {
+        val case = ShortListAppend("0 件", initial = emptyList(), added = List(50) { 50.dp }, hasFooter = true)
+        showShortList(case)
+        composeTestRule.runOnUiThread { case.isUpdated = true }
+        composeTestRule.waitForIdle()
+        assertEquals("先頭にある", false, canScrollBackward())
+        assertNear(0.dp, topOf("added-0"), "最初の項目から見える")
+    }
+
+    /** 短い一覧への追加。数は行の高さ。 */
+    private class ShortListAppend(
+        val name: String,
+        val initial: List<Dp>,
+        added: List<Dp>,
+        val prepended: List<Dp> = emptyList(),
+        /** 差し替えで無くなる、始めの項目の先頭からの件数。 */
+        val removedCount: Int = 0,
+        /** 差し替えで、始めの項目の並びも逆にするか。 */
+        val reversesInitial: Boolean = false,
+        val layout: KsLayout = KsLayout.List,
+        val addsGroup: Boolean = false,
+        /** 足したグループの 1 つの件数。 */
+        val addedGroupSize: Int = 1_000,
+        /** 足したグループの見出しの高さ。 */
+        val addedHeaderHeight: Dp = 30.dp,
+        val hasFooter: Boolean = false,
+        val pagingState: KsPagingState? = null,
+    ) {
+        val controller = KsScrollController()
+        var added by mutableStateOf(added)
+        var isUpdated by mutableStateOf(false)
+
+        fun groupOf(id: String): String {
+            val (kind, index) = id.split("-")
+            return if (kind == "added") "$kind${index.toInt() / addedGroupSize}" else kind
+        }
+
+        val rows: List<Pair<String, Dp>>
+            get() {
+                val kept = initial.mapIndexed { index, height -> "initial-$index" to height }
+                if (!isUpdated) return kept
+                return prepended.mapIndexed { index, height -> "prepended-$index" to height } +
+                    kept.drop(removedCount).let { if (reversesInitial) it.reversed() else it } +
+                    added.mapIndexed { index, height -> "added-$index" to height }
+            }
+    }
+
+    private var shortList by mutableStateOf<ShortListAppend?>(null)
+
+    /** [case] の一覧を出す。1 つの試験の中で何度でも呼べ、呼ぶたびに一覧を作り直す。 */
+    private fun showShortList(case: ShortListAppend) {
+        val isFirst = shortList == null
+        composeTestRule.runOnUiThread { shortList = case }
+        if (isFirst) composeTestRule.setContent { shortList?.let { key(it) { ShortList(it) } } }
+        composeTestRule.waitForIdle()
+        assertEquals("${case.name}: 前提: 全体が収まる", false, canScrollForward())
+    }
+
+    @Composable
+    private fun ShortList(case: ShortListAppend) {
+        TestContainer(containerWidth, containerHeight) {
+            KsCollectionView(
+                items = case.rows,
+                key = { it.first },
+                layout = case.layout,
+                scrollController = case.controller,
+                listSeparators = false,
+                footer = if (case.hasFooter) {
+                    { Box(Modifier.fillMaxWidth().height(40.dp).testTag("root-footer")) }
+                } else {
+                    null
+                },
+                groups = if (case.addsGroup) {
+                    KsGroups(by = { (id, _) -> case.groupOf(id) }) { value, _ ->
+                        val height = if (value.startsWith("added")) case.addedHeaderHeight else headerHeight
+                        Box(Modifier.fillMaxWidth().height(height).testTag("header-$value"))
+                    }
+                } else {
+                    null
+                },
+                paging = case.pagingState?.let { KsPaging(state = it, onLoadMore = {}) },
+            ) {
+                template { (id, height) -> Box(Modifier.fillMaxWidth().height(height).testTag(id)) }
+            }
+        }
+    }
+
+    private fun scrollRange() = composeTestRule.onNode(hasScrollAction()).fetchSemanticsNode()
+        .config[SemanticsProperties.VerticalScrollAxisRange]
+
+    private fun canScrollForward(): Boolean = scrollRange().let { it.value() < it.maxValue() }
+
+    private fun canScrollBackward(): Boolean = scrollRange().value() > 0f
+
     // ---- 差分と端への挿入のアニメーション ----
 
     /** グループの並び順を反転すると、見出しは新しい位置へ飛ばず、途中の位置を通って動く。 */
@@ -1081,6 +1319,7 @@ internal class KsCollectionViewGroupingTest {
         items: List<Food> = emptyList(),
         itemsProvider: (() -> List<Food>)? = null,
         layout: KsLayout = KsLayout.List,
+        layoutProvider: (() -> KsLayout)? = null,
         withHeader: Boolean = true,
         pinned: Boolean = true,
         rootHeader: Boolean = false,
@@ -1094,7 +1333,7 @@ internal class KsCollectionViewGroupingTest {
                 KsCollectionView(
                     items = itemsProvider?.invoke() ?: items,
                     key = { it.id },
-                    layout = layout,
+                    layout = layoutProvider?.invoke() ?: layout,
                     modifier = Modifier.background(Color.White).testTag(CollectionTag),
                     header = if (rootHeader) {
                         { Box(Modifier.fillMaxWidth().height(40.dp).testTag("root-header")) }

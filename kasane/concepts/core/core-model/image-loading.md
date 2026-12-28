@@ -142,7 +142,7 @@ Kotlin には modifier に当たる構文が無いため、到達点はフラッ
 
 ### KsImage は 3 状態を持ち、ソースで描画経路が変わる
 
-`KsImage` は読み込み中・成功・失敗の 3 状態を持ち、読み込み中と失敗の表示はスロットで差し替えられる (未指定なら既定の表示。色は「既定の表示の色」の節)。縮小デコードするときの目標は当てはめ方で決まり、`fit` は枠に収まる最大寸法、`fill` は枠を覆う最小寸法 (はみ出しは表示されない) にする。
+`KsImage` は読み込み中・成功・失敗の 3 状態を持ち、読み込み中と失敗の表示はスロットで差し替えられる (未指定なら既定の表示。色は「既定の表示の色」の節)。差し替えた表示が枠より小さいときは、両プラットフォームとも枠の縦横の中央に置かれる (core/ADR-0040)。ライブラリは表示を枠まで広げず、枠の大きさも変えない。縮小デコードするときの目標は当てはめ方で決まり、`fit` は枠に収まる最大寸法、`fill` は枠を覆う最小寸法 (はみ出しは表示されない) にする。
 
 | ソース | 描画経路 | 読み込み中の状態 |
 |---|---|---|
@@ -266,6 +266,6 @@ Android のライブラリは `InitializationProvider` に相乗りしてアプ�
 - [collection-layout](../styling/collection-layout.md) — layout 値・contentPadding・列間隔 (列幅の解決に使う)
 - [iOS 画像の先読みと KsImage の実現](../../ios/architecture/image-pipeline.md) — Nuke への接続、索引と引き当て、画面に出る時点の引き当てのやり直し、世代付きの鍵の実現
 - [Android 画像の先読みと KsImage の実現](../../android/architecture/image-pipeline.md) — 先読み窓、表示要求の鍵、画面に出る時点の引き当てのやり直し、アプリケーションコンテキストの捕捉
-- core/ADR-0036 (既定の表示の色はライト / ダーク 2 組)、core/ADR-0008 (DSL 外形)、core/ADR-0013 (先読みの幅と許容範囲の引き当て)、core/ADR-0014 (任意キー)
+- core/ADR-0036 (既定の表示の色はライト / ダーク 2 組)、core/ADR-0040 (狭い中身は中央に置く)、core/ADR-0008 (DSL 外形)、core/ADR-0013 (先読みの幅と許容範囲の引き当て)、core/ADR-0014 (任意キー)
 - core/ADR-0012 (ローダーの直接依存と共有キャッシュ・iOS のディスクキャッシュの明示的な有効化)、core/ADR-0002 (記法差)、core/ADR-0011 (不正入力)、android/ADR-0005 (アプリケーションコンテキストの捕捉)
 - [dsl-samples](../../../roadmaps/archive/2026-10-15-v1-foundation/phases/phase-1-symmetric-dsl-spec/artifacts/dsl-samples.md) のシナリオ 5 — 利用形の全体 (先読みの要素が URL だった時点の形)

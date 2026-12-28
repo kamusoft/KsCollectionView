@@ -6,15 +6,18 @@ internal struct KsTemplateRegistry<Item> {
     private let fallback: (Item) -> AnyView
     private let logger = Logger(subsystem: "jp.kamusoft.kscollectionview", category: "template")
 
+    // 重複したテンプレートキーは不正入力 (core/ADR-0011)。知らせたうえで、後勝ちで 1 件へ畳んで表示を続ける。
+    @MainActor
     init<Key: Hashable>(templates: [KsTemplate<Item, Key>]) {
-        // 重複したテンプレートキーは不正入力。後勝ちで 1 件へ畳み、警告ログを残して表示を継続する。
         self.templates = Dictionary(
             templates.map { (AnyHashable($0.key), $0.content) },
             uniquingKeysWith: { _, latest in latest }
         )
         fallback = { _ in AnyView(EmptyView().frame(height: 1)) }
         if self.templates.count != templates.count {
-            logger.warning("重複したテンプレートキーを後勝ちで解決しました")
+            KsInvalidInput.report(
+                "同じキーに複数のテンプレートが登録されています: \(Self.duplicatedKeyNames(in: templates))。後の登録を採用して表示します"
+            )
         }
     }
 
@@ -37,5 +40,15 @@ internal struct KsTemplateRegistry<Item> {
 
     func contains(_ key: AnyHashable) -> Bool {
         templates[key] != nil
+    }
+
+    // 2 回以上登録されたキーの名前。最初に重なった順に、1 つのキーを 1 度だけ並べる。
+    private static func duplicatedKeyNames<Key: Hashable>(in templates: [KsTemplate<Item, Key>]) -> String {
+        var counts: [Key: Int] = [:]
+        return templates.compactMap { template -> String? in
+            counts[template.key, default: 0] += 1
+            return counts[template.key] == 2 ? String(describing: template.key) : nil
+        }
+        .joined(separator: ", ")
     }
 }

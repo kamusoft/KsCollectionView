@@ -47,12 +47,12 @@ internal class KsGroupHeaderKey(val value: Any?, val occurrence: Int) : Parcelab
 }
 
 /**
- * ルートのヘッダー / フッターの lazy のキー。
+ * ルートのヘッダー / フッターと、項目が 0 件のときのページングの表示の lazy のキー。
  *
  * 項目の数が変わっても同じキーで保ち、配置のアニメーションで動かすためにキーを付ける。項目の
  * `key` と衝突しないよう、ライブラリ内部の型にする。状態保存に載るよう `Parcelable` にする。
  *
- * @property slot 0 がヘッダー、1 がフッター
+ * @property slot 0 がヘッダー、1 がフッター、2 が 0 件のときのページングの表示
  */
 internal class KsRootSlotKey private constructor(val slot: Int) : Parcelable {
 
@@ -60,7 +60,11 @@ internal class KsRootSlotKey private constructor(val slot: Int) : Parcelable {
 
     override fun hashCode(): Int = slot
 
-    override fun toString(): String = if (slot == 0) "KsRootSlotKey(header)" else "KsRootSlotKey(footer)"
+    override fun toString(): String = when (slot) {
+        0 -> "KsRootSlotKey(header)"
+        1 -> "KsRootSlotKey(footer)"
+        else -> "KsRootSlotKey(emptyDisplay)"
+    }
 
     override fun describeContents(): Int = 0
 
@@ -75,9 +79,16 @@ internal class KsRootSlotKey private constructor(val slot: Int) : Parcelable {
         /** ルートのフッターのキー。 */
         val Footer = KsRootSlotKey(1)
 
+        /** 項目が 0 件のときのページングの表示のキー。 */
+        val EmptyDisplay = KsRootSlotKey(2)
+
         @JvmField
         val CREATOR: Parcelable.Creator<KsRootSlotKey> = object : Parcelable.Creator<KsRootSlotKey> {
-            override fun createFromParcel(source: Parcel): KsRootSlotKey = if (source.readInt() == 0) Header else Footer
+            override fun createFromParcel(source: Parcel): KsRootSlotKey = when (source.readInt()) {
+                0 -> Header
+                1 -> Footer
+                else -> EmptyDisplay
+            }
 
             override fun newArray(size: Int): Array<KsRootSlotKey?> = arrayOfNulls(size)
         }
@@ -90,13 +101,15 @@ internal class KsRootSlotKey private constructor(val slot: Int) : Parcelable {
  * lazy には「ルートのヘッダー → (各グループの見出し → 項目) → フッター」の順に並べる。見出しを
  * 宣言しない場合とグループを宣言しない場合は見出しを並べない (グループを宣言しない場合は配列全体を
  * 1 つのグループとして扱う)。表はグループの数に比例する情報だけを持ち、項目の位置と lazy の index は
- * グループの先頭の位置からその場で求める。
+ * グループの先頭の位置からその場で求める。項目が 0 件のときのページングの表示は、項目の代わりに
+ * ヘッダーとフッターの間へ 1 つだけ並ぶ。
  *
  * @property itemCount 表示する項目の数
  * @property hasHeaders グループの見出しを並べるかどうか
  * @property pinsHeaders 見出しを上端に固定するかどうか (見出しを並べないときは false)
  * @property leadingCount 項目より前に並ぶルートのヘッダーの数 (0 か 1)
  * @property hasFooter ルートのフッターを並べるかどうか
+ * @property hasEmptyDisplay 項目が 0 件のときのページングの表示を並べるかどうか。項目があるときは false
  */
 internal class KsGroupPlan(
     val itemCount: Int,
@@ -107,13 +120,15 @@ internal class KsGroupPlan(
     val pinsHeaders: Boolean,
     val leadingCount: Int,
     val hasFooter: Boolean,
+    val hasEmptyDisplay: Boolean = false,
 ) {
     /** グループの数。項目が 0 件ならグループも 0。 */
     val groupCount: Int get() = starts.size
 
-    /** ルートのヘッダー・見出し・項目・フッターを合わせた lazy の項目の数。 */
+    /** ルートのヘッダー・見出し・項目・0 件のときの表示・フッターを合わせた lazy の項目の数。 */
     val totalLazyCount: Int =
-        leadingCount + itemCount + (if (hasHeaders) groupCount else 0) + (if (hasFooter) 1 else 0)
+        leadingCount + itemCount + (if (hasHeaders) groupCount else 0) +
+            (if (hasEmptyDisplay) 1 else 0) + (if (hasFooter) 1 else 0)
 
     /** グループ [group] の先頭の項目の位置。 */
     fun groupStart(group: Int): Int = starts[group]
@@ -152,7 +167,7 @@ internal class KsGroupPlan(
 
     /**
      * lazy の index が指すものを返す。項目なら項目の位置 (0 以上)、グループの見出しなら
-     * `-(グループ + 2)`、ルートのヘッダー / フッターと範囲外は -1。
+     * `-(グループ + 2)`、ルートのヘッダー / フッター・0 件のときの表示と範囲外は -1。
      */
     private fun entryAt(lazyIndex: Int): Int {
         val local = lazyIndex - leadingCount
@@ -182,13 +197,16 @@ internal class KsGroupPlan(
     /** lazy の index がルートのヘッダーかどうか。 */
     fun isRootHeader(lazyIndex: Int): Boolean = leadingCount == 1 && lazyIndex == 0
 
+    /** lazy の index が 0 件のときのページングの表示かどうか。 */
+    fun isEmptyDisplay(lazyIndex: Int): Boolean = hasEmptyDisplay && lazyIndex == leadingCount
+
     /** lazy の index がルートのフッターかどうか。 */
     fun isRootFooter(lazyIndex: Int): Boolean = hasFooter && lazyIndex == totalLazyCount - 1
 
     /**
      * 列数 [columns] のときの行の数え方を作る。
      *
-     * ルートのヘッダー / フッターと各見出しを 1 行、各グループの項目を切り上げの行数として数える。
+     * ルートのヘッダー / フッター・0 件のときの表示と各見出しを 1 行、各グループの項目を切り上げの行数として数える。
      * `LazyVerticalGrid` の行の番号と同じ数え方になる (見出しのないグループは最終行の最後の項目が
      * 行の残りを占めるため、次のグループは行頭から始まる)。
      */
@@ -201,7 +219,7 @@ internal class KsGroupPlan(
             val count = groupEnd(group) - groupStart(group)
             row += (if (hasHeaders) 1 else 0) + (count + columnCount - 1) / columnCount
         }
-        val total = row + (if (hasFooter) 1 else 0)
+        val total = row + (if (hasEmptyDisplay) 1 else 0) + (if (hasFooter) 1 else 0)
         return KsGroupRows(this, columnCount, firstRows, total)
     }
 
@@ -242,7 +260,9 @@ internal class KsGroupPlan(
         if (leadingCount == this.leadingCount && hasFooter == this.hasFooter) {
             this
         } else {
-            KsGroupPlan(itemCount, starts, values, occurrences, hasHeaders, pinsHeaders, leadingCount, hasFooter)
+            KsGroupPlan(
+                itemCount, starts, values, occurrences, hasHeaders, pinsHeaders, leadingCount, hasFooter, hasEmptyDisplay,
+            )
         }
 
     /**
@@ -259,6 +279,7 @@ internal class KsGroupPlan(
                 pinsHeaders == other.pinsHeaders &&
                 leadingCount == other.leadingCount &&
                 hasFooter == other.hasFooter &&
+                hasEmptyDisplay == other.hasEmptyDisplay &&
                 starts.contentEquals(other.starts) &&
                 occurrences.contentEquals(other.occurrences) &&
                 values == other.values
@@ -273,6 +294,7 @@ internal class KsGroupPlan(
         result = 31 * result + pinsHeaders.hashCode()
         result = 31 * result + leadingCount
         result = 31 * result + hasFooter.hashCode()
+        result = 31 * result + hasEmptyDisplay.hashCode()
         return result
     }
 }
@@ -292,6 +314,7 @@ internal class KsGroupRows(
     /** lazy の index が載る行の番号。 */
     fun rowOfLazy(lazyIndex: Int): Int {
         if (plan.isRootHeader(lazyIndex)) return 0
+        if (plan.isEmptyDisplay(lazyIndex)) return plan.leadingCount
         if (plan.isRootFooter(lazyIndex)) return totalRows - 1
         val headerGroup = plan.groupOfHeaderLazy(lazyIndex)
         if (headerGroup >= 0) return firstRows[headerGroup]
@@ -316,7 +339,7 @@ internal class KsGroupRows(
  */
 internal class KsGroupSpacing(val row: Dp, val headerItem: Dp, val group: Dp) {
     internal companion object {
-        /** layout 値から、実際に使う (負の指定を 0 にした) 間隔を作る。 */
+        /** layout 値から、実際に使う (誤った指定を 0 にした) 間隔を作る。 */
         fun of(layout: KsLayout): KsGroupSpacing = KsGroupSpacing(
             row = layout.effectiveRowSpacing,
             headerItem = layout.effectiveHeaderItemSpacing,
@@ -364,6 +387,7 @@ internal class KsGroupResolution(
  *
  * @param hasHeaders 見出しを並べるかどうか
  * @param pinsHeaders 見出しを上端に固定するかどうか
+ * @param showsEmptyDisplay 項目が 0 件なら、項目の代わりにページングの表示を並べるかどうか
  */
 internal fun <Item> resolveGroups(
     items: List<Item>,
@@ -372,6 +396,7 @@ internal fun <Item> resolveGroups(
     pinsHeaders: Boolean,
     hasRootHeader: Boolean,
     hasRootFooter: Boolean,
+    showsEmptyDisplay: Boolean = false,
 ): KsGroupResolution {
     val leadingCount = if (hasRootHeader) 1 else 0
     if (groupValueOf == null || items.isEmpty()) {
@@ -385,6 +410,7 @@ internal fun <Item> resolveGroups(
             pinsHeaders = false,
             leadingCount = leadingCount,
             hasFooter = hasRootFooter,
+            hasEmptyDisplay = showsEmptyDisplay && items.isEmpty(),
         )
         return KsGroupResolution(plan, emptyList())
     }

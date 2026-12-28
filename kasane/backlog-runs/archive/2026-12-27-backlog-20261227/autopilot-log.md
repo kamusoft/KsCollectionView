@@ -1,0 +1,82 @@
+# 自律判断ログ: backlog-20261227
+
+開始: 2026-12-27 / 起点 `develop` `f086f64`
+
+- 2026-12-27 — [点検] 起点の統合確認 OK (4 系統の合計 9 分 21 秒 / 上限 10 分。iOS 本体 642・iOS Sample 48・Android 本体 547・Android Sample 164 件、失敗 0)。作りたてのシミュレータの初回の実行を含む。担当と同じ worktree での 2 回目は 7 分 52 秒で、全件成功 — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 — [点検] 事前点検 OK: レーン 2 (レーンごとに iPhone 17 / iOS 27.0、レーン 1 に iPhone 15 / iOS 17.5、レーン 2 に Pixel 8 / API 36 のエミュレータ)。担当と同じ条件の確認は、iOS シミュレータの操作ツールだけが許可されず、ほかはすべて通った (今回の項目はテストから操作して確かめるため、使わない)。見張りは通知・メッセージ・停止とも効いた — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 ios-append-stops-short-of-end [起動] 項目の担当 (レーン 1) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 android-unspecified-min-item-width-crash [起動] 項目の担当 (レーン 2) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 android-unspecified-min-item-width-crash [決定] `minItemWidth` の実効値を `KsLayout.kt` に 1 つ置き、表示と先読みの両方で使う — 根拠: 優先順の 4・2 / 覆すコスト: 低 (1 change の中で閉じる) / 記録: exploration.md
+- 2026-12-27 android-unspecified-min-item-width-crash [決定] 間隔と `minItemWidth` の警告の文を iOS と同じにし、間隔は誤った項目の名前を 1 件の警告にまとめる (これまでは項目ごとに 1 件。負の値の文も変わる)。列数の警告の文は変えない — 根拠: 優先順の 1・2 / 覆すコスト: 低 (文だけ) / 記録: exploration.md
+- 2026-12-27 android-unspecified-min-item-width-crash [決定] 公開の説明コメントは、間隔の扱いに加えて `KsColumns.Adaptive` にも 0 以下・`Dp.Unspecified`・1dp に満たない値の扱いを書く (iOS と同じ内容) — 根拠: 優先順の 1 / 覆すコスト: 低 (コメントだけ) / 記録: exploration.md
+- 2026-12-27 android-unspecified-min-item-width-crash [申し送り] 利用者向け Skill の追従が要る: `kscollectionview-android` の `basics.md` (ja・en) の不正な入力の表と、有限でない値の段落 — 根拠: 担当の報告 / 覆すコスト: — / 記録: —
+- 2026-12-27 android-unspecified-min-item-width-crash [点検] 所要 23 分 (最長のワーカー: 独立レビュー 14 分)。review-001.md は APPROVED (指摘 0 件)、verify は対象外 (S 級)。足したテスト 2 件の時間は正味 1 秒未満の見込み — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 android-unspecified-min-item-width-crash [点検] 統合確認 OK 011a9e1 (4 系統の合計 8 分 14 秒 / 上限 10 分。iOS 本体 642・iOS Sample 48・Android 本体 549・Android Sample 164 件、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 empty-list-scroll-behavior-parity [起動] 項目の担当 (レーン 2) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 android-unspecified-min-item-width-crash [起動] 蒸留担当 — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 android-unspecified-min-item-width-crash [見送り] 警告の文を iOS と同じにしたことと、間隔の警告を 1 件にまとめたことは、コードから読めるため概念の文書に書かない — 根拠: 蒸留担当の判断 / 覆すコスト: 低 / 記録: archive の exploration.md
+- 2026-12-27 android-unspecified-min-item-width-crash [見送り] `kasane/concepts/android/architecture/compose-wrapper.md` の分割 (提案)。散文が約 11,400 字で、分割を検討する目安の 10,000 字を超えている (この change より前から) — 根拠: 蒸留担当の提案 / 覆すコスト: 低 / 記録: —
+- 2026-12-27 android-unspecified-min-item-width-crash [点検] 蒸留 OK 5382aa2。概念の文書 2 枚を更新、ADR は無し — 根拠: — / 覆すコスト: — / 記録: archive
+- 2026-12-27 empty-list-scroll-behavior-parity [決定] 取り直しの終わりは、状態が取り直し中から抜けたときと、インジケータを出し終えたときの早いほうとし、1 回の取り直しで 1 度だけ先頭にする — 根拠: 優先順の 1・2 (iOS に揃える、core/ADR-0021) / 覆すコスト: 低 (1 change の中で閉じる) / 記録: exploration.md
+- 2026-12-27 empty-list-scroll-behavior-parity [決定] 「0 件のまま」は、取り直しが始まった反映から終わりまで 0 件だったこととする。取り直し中に変わった後で 0 件になった一覧は今の位置のまま。取り直し中にするのと同時か、その直前に配列を空にした一覧は先頭になる。対象外とした「項目があった一覧が 0 件になったとき」に接する境目 — 根拠: 優先順の 1 / 覆すコスト: 低 (1 change の中で閉じる) / 記録: exploration.md・deviation.md
+- 2026-12-27 empty-list-scroll-behavior-parity [決定] 引っ張りの処理が続く間に、状態がもう一度取り直し中に変わったら、新しい取り直しと数え、その終わりでも先頭にする — 根拠: 優先順の 1 (iOS のコードと同じ) / 覆すコスト: 低 (1 change の中で閉じる) / 記録: deviation.md
+- 2026-12-27 empty-list-scroll-behavior-parity [決定] 公開の説明コメント (`KsPaging`・`onRefresh`) に、項目が 1 件も無いまま終わったときも先頭を表示することを 1 文ずつ足した — 根拠: 優先順の 1 / 覆すコスト: 低 (1 change の中で閉じる) / 記録: exploration.md・deviation.md
+- 2026-12-27 empty-list-scroll-behavior-parity [発見] 項目があった一覧が取り直しの途中で 0 件になると、Android は末尾に収まった位置に残る (テストで確認)。iOS は、コードを読む限り先頭を表示する。対象外のため変えていない — 根拠: — / 覆すコスト: — / 記録: exploration.md
+- 2026-12-27 empty-list-scroll-behavior-parity [申し送り] 利用者向け Skill の追従が要る: `kscollectionview-android` の `paging.md` (ja 325 行目付近。en は未確認) の「配列が変わらないまま取り直しが失敗すると、スクロールした位置に残る」が、0 件の一覧では当てはまらない — 根拠: 担当の報告 / 覆すコスト: — / 記録: —
+- 2026-12-27 empty-list-scroll-behavior-parity [点検] 所要 22 分 (最長のワーカー: 独立レビュー 1 回目 6 分)。review-001.md・review-002.md とも APPROVED、verify は対象外 (S 級)。足したテスト 3 件は約 0.5 秒 — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 ios-live-cell-count-test-flaky [起動] 項目の担当 (レーン 2) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 empty-list-scroll-behavior-parity [点検] 統合確認 OK ad7fdc2 (4 系統の合計 8 分 8 秒 / 上限 10 分。iOS 本体 642・iOS Sample 48・Android 本体 552・Android Sample 164 件、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 empty-list-scroll-behavior-parity [起動] 蒸留担当 — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 empty-list-scroll-behavior-parity [見送り] 項目があった一覧が取り直しの途中で 0 件になったときの差は、受け入れるかをオーナーが決めていないため、「受け入れた差」の表に入れず、「決めていない」と概念の文書に書いた。iOS の動きはコードを読んだだけで、0 件になるのと取り直しの終わりが同じ更新で届く場合は、どちらのプラットフォームも確かめていない — 根拠: 蒸留担当の判断 / 覆すコスト: 低 / 記録: kasane/concepts/core/core-model/collection-paging.md
+- 2026-12-27 empty-list-scroll-behavior-parity [申し送り] 利用者向け Skill の追従に足す: `kscollectionview-android` の `paging.md` (ja 344 行目) の「0 件のまま表示が変わったときは位置を保つ」に、取り直しの終わりの例外が無い。en は未確認 — 根拠: 蒸留担当の報告 / 覆すコスト: — / 記録: —
+- 2026-12-27 empty-list-scroll-behavior-parity [点検] 蒸留 OK c028260。概念の文書 3 枚を更新、ADR は無し — 根拠: — / 覆すコスト: — / 記録: archive
+- 2026-12-27 ios-live-cell-count-test-flaky [決定] 1 段の待ちの期限を 0.5 秒から 2 秒にした (同じファイルの `waitUntil` と同じ。成功するときは待たない) — 根拠: 優先順の 1・4 / 覆すコスト: 低 (テストの中だけ) / 記録: exploration.md
+- 2026-12-27 ios-live-cell-count-test-flaky [決定] 失敗の文に、決められた項目に加えて、待った時間と読み直した回数を載せた — 根拠: 優先順の 1 (原因が読める形) / 覆すコスト: 低 (テストの中だけ) / 記録: exploration.md
+- 2026-12-27 ios-live-cell-count-test-flaky [決定] 走査の後の「実測の最大 < 上限」の確認を消した (全段で同じ上限を確かめるため二重になる。上限の 4 倍は変えていない) — 根拠: 優先順の 1 / 覆すコスト: 低 (テストの中だけ) / 記録: exploration.md
+- 2026-12-27 ios-live-cell-count-test-flaky [決定] 「セルを作った回数」は、失敗の文では「セルを取り出した回数 (再利用を含む)」と書いた (元の計数が再利用も数えるため) — 根拠: 優先順の 1 / 覆すコスト: 低 (テストの中だけ) / 記録: review-001.md
+- 2026-12-27 ios-live-cell-count-test-flaky [発見] 2,000 件になった原因は特定できず、再現もしなかった。走査中に別のアプリを前面に出してもテストのプロセスは前面のままで成功したため、背面化は候補から外れる。落ちたときと同じ 4 系統の同時実行では確かめていない — 根拠: — / 覆すコスト: — / 記録: exploration.md
+- 2026-12-27 ios-live-cell-count-test-flaky [申し送り] 次に落ちたとき、読み直した回数が多くても、画面の更新が止まっていた可能性は残る。製品の問題と決める前に、画面の更新の有無を別に確かめる — 根拠: review-001.md / 覆すコスト: — / 記録: review-001.md
+- 2026-12-27 ios-live-cell-count-test-flaky [点検] 所要 14 分 (最長のワーカー: 独立レビュー 1 分)。review-001.md・review-002.md とも APPROVED、verify は対象外 (S 級)。テストの件数と、成功するときの時間は変わらない — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 ios-append-stops-short-of-end [決定] フッターだけでなく行の高さの分も、更新の最後にアニメーションの中で末尾へ合わせ直す形で直した — 根拠: 優先順の 1 (前倒しの判断) / 覆すコスト: 低 (1 関数に閉じる) / 記録: exploration.md
+- 2026-12-27 ios-append-stops-short-of-end [決定] 合わせ直しの間、新しく載ったセルの動きを外し、動いている行に重なる画面外の行は見せない。操作は受け付ける — 根拠: 優先順の 2 (core/ADR-0018)・4、review-001 / 覆すコスト: 低 (同じ関数の中) / 記録: exploration.md
+- 2026-12-27 ios-append-stops-short-of-end [決定] グリッドの列数の変更など、内部の塊の件数が変わる更新は、末尾に留めない今の扱いのままにした — 根拠: 優先順の 1 (対象は「末尾に留める差し替え」) / 覆すコスト: 低 (コードを変えていない) / 記録: exploration.md
+- 2026-12-27 ios-append-stops-short-of-end [申し送り] オーナーへ: スクロール性能の体感ゲートは未判定。スクロールの毎フレームの処理には触れておらず、足した処理は末尾に留める更新 1 回につき、見える分のセルの測定だけ。確かめるなら、基準機で、高さの不揃いな行を末尾に続けて足す — 根拠: 委任状の「このプロジェクトの方針」 / 覆すコスト: 低 / 記録: exploration.md
+- 2026-12-27 ios-append-stops-short-of-end [申し送り] ios-group-header-height-not-remeasured へ: `update(configuration:)` の終わり近く (`layoutPagingPlaceholder()` の直後) に `settleContentBottomIfKept()` を足した。見出しの測り直しを更新の中に足すなら、これより前に置くと末尾に合う — 根拠: — / 覆すコスト: 低 / 記録: exploration.md
+- 2026-12-27 ios-append-stops-short-of-end [発見] 固定中のグループの見出しが、末尾への追加の動きの間、止まる位置から外れて動く (`KsCompositionalLayout.swift` の固定の計算。この変更の前からあり、余白か行間も変わる更新では外れ方が変わった) — 根拠: — / 覆すコスト: — / 記録: evidence/runtime-check.md
+- 2026-12-27 ios-append-stops-short-of-end [発見] 末尾を表示中に、末尾への追加・グリッドの列数の変更・余白の変更が同時に届くと、末尾に留まらない (iOS 27.0 で 61pt、17.5 で 76pt 手前。この変更の前から) — 根拠: — / 覆すコスト: — / 記録: evidence/runtime-check.md
+- 2026-12-27 ios-append-stops-short-of-end [発見] 不揃いな行で余白か行間も変わる更新と、行間を狭める更新では、動きの間 0.25〜0.37 秒ほど行が重なって見える (この変更の前から)。不揃いな行 3 件の追加に余白と行間の変更が重なる条件だけは、iOS 27.0 で重なりが 265 → 365pt、空白が 6 → 81pt に増えた — 根拠: — / 覆すコスト: — / 記録: evidence/runtime-check.md
+- 2026-12-27 ios-append-stops-short-of-end [観測] `UIView.animate` の中で一覧のレイアウトを確定させると、新しいセルの中身が大きさ 0 から広がる・画面外の行が重なる・操作が止まる、の 3 つが起きる。最終位置だけのテストでは見つからず、後の 2 つは独立レビューが動きの過程を測って見つけた (code-review の L-002 が効いた例) — 根拠: — / 覆すコスト: — / 記録: review-001.md
+- 2026-12-27 ios-append-stops-short-of-end [観測] iOS 27.0 で足りた直し方が、17.5 では足りなかった (セルの中身の置かれ方が違う)。両方の版で全件を流す指示が効いた — 根拠: — / 覆すコスト: — / 記録: exploration.md
+- 2026-12-27 ios-append-stops-short-of-end [点検] 所要 72 分 (最長のワーカー: 独立レビュー 2 回目 12 分)。review-001.md は CHANGES_REQUESTED (Major 2・Minor 1、すべて修正)、review-002.md は APPROVED、verify は対象外 (S 級)。iOS 本体は 27.0・17.5 とも 643 件成功。足したテスト 1 件 (5 条件) は約 8.3 秒 — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 ios-live-cell-count-test-flaky [点検] 統合確認 OK ff5af40 (4 系統の合計 8 分 25 秒 / 上限 10 分。iOS 本体 642・iOS Sample 48・Android 本体 552・Android Sample 164 件、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 ios-live-cell-count-test-flaky [起動] 蒸留担当 — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 ios-live-cell-count-test-flaky [見送り] 原因が特定できていないため、2,000 件になった原因や対処は長命層に書かない。期限切れの扱いは `kasane/handbook/cross/test-execution.md` に既にある — 根拠: 蒸留担当の判断 / 覆すコスト: 低 / 記録: archive の exploration.md
+- 2026-12-27 ios-live-cell-count-test-flaky [点検] 蒸留 OK 9a0dd64。長命層の変更は無し — 根拠: — / 覆すコスト: — / 記録: archive
+- 2026-12-27 ios-append-stops-short-of-end [点検] 統合確認 OK 61a2fbd (4 系統の合計 8 分 36 秒 / 上限 10 分。iOS 本体 643・iOS Sample 48・Android 本体 552・Android Sample 164 件、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 ios-append-stops-short-of-end [起動] 蒸留担当 — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 ios-append-stops-short-of-end [見送り] 合わせ直しの場所・動きの外し方・隠し方・操作の受け付けの決定は、内部で閉じて可逆なため ADR にしない。仕組みと理由は概念の文書に書いた — 根拠: 蒸留担当の判断 / 覆すコスト: 低 / 記録: kasane/concepts/ios/architecture/collection-engine.md
+- 2026-12-27 ios-append-stops-short-of-end [見送り] `collection-engine.md` の分割 (提案)。散文が約 19,400 字で、分割を検討する目安の 10,000 字を超えている。分けるなら「ルートのヘッダー / フッターの測り直しと、端・末尾に留める位置の処理」を独立させる — 根拠: 蒸留担当の提案 / 覆すコスト: 低 / 記録: —
+- 2026-12-27 ios-append-stops-short-of-end [観測] 教訓を 2 件新設、昇格待ちに `fix-motion-defects-with-numeric-ab-on-device` (5 回) が加わった。前からの昇格待ちは `measure-the-reported-appearance-not-a-proxy` (4 回) — 根拠: — / 覆すコスト: — / 記録: kasane/lessons/inbox/
+- 2026-12-27 ios-append-stops-short-of-end [点検] 蒸留 OK 3a2aed7。概念の文書 1 枚を更新、ADR は無し — 根拠: — / 覆すコスト: — / 記録: archive
+- 2026-12-27 ios-group-header-height-not-remeasured [起動] 項目の担当 (レーン 1) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 ios-group-header-height-not-remeasured [決定] 更新の最初に見えている見出しの高さを確定させ、項目・配置・余白の変化はその後で当てる。内側の状態だけの変化も、ルートのヘッダーと同じ部品で拾う — 根拠: 優先順の 1 / 覆すコスト: 低 (内部で閉じる) / 記録: exploration.md
+- 2026-12-27 ios-group-header-height-not-remeasured [決定] 塊に割れるグループも直す。見えていない先頭の塊の見出しにも同じ高さを渡す (委任状の落とし所は使わない) — 根拠: 優先順の 1 / 覆すコスト: 低 (内部で閉じる) / 記録: exploration.md
+- 2026-12-27 ios-group-header-height-not-remeasured [決定] 先頭・末尾にいたかは見出しの高さが変わる前の位置で決め、縮んで末尾を越えたら新しい末尾に合わせる — 根拠: 優先順の 2 (core/ADR-0018) / 覆すコスト: 低 / 記録: exploration.md・spec.md
+- 2026-12-27 ios-group-header-height-not-remeasured [決定] 見出しの件数などの表示は、差分の動きが終わった時ではなく始まる時に新しくなる — 根拠: 優先順の 4 / 覆すコスト: 低 (1 change の中で閉じる) / 記録: exploration.md・proposal.md
+- 2026-12-27 ios-group-header-height-not-remeasured [決定] iOS 17 で、固定しない見出しの縮みと上の余白の増加が同時に届くと 4pt ずれる件は、例外として仕様に書いて残す — 根拠: 優先順の 1 (小さく条件が狭い) / 覆すコスト: 低 / 記録: spec.md・evidence/runtime-check.md
+- 2026-12-27 ios-group-header-height-not-remeasured [申し送り] オーナーへ: スクロール性能の体感ゲートは未判定。スクロールの毎フレームの処理は足していない。10,000 件の配列が変わる更新で、Release の増加は 3 ms ほどまで — 根拠: 委任状の「このプロジェクトの方針」 / 覆すコスト: — / 記録: proposal.md
+- 2026-12-27 ios-group-header-height-not-remeasured [発見] Debug だけの宣言を使うテスト (`KsDefaultSeparatorColorTests.swift`・`KsReorderEngineTests.swift` ほか) のため、iOS 本体のテスト一式が Release でコンパイルできず、Release 専用のテストが標準の手順では流れない (この変更の前から) — 根拠: — / 覆すコスト: — / 記録: evidence/runtime-check.md の 9
+- 2026-12-27 ios-group-header-height-not-remeasured [発見] 塊に割れるグループが 1 つの塊に減る更新では、見出しの高さが変わらなくても、末尾を 4pt 越えて止まることがある (この変更の前から) — 根拠: — / 覆すコスト: — / 記録: evidence/runtime-check.md の 4
+- 2026-12-27 ios-group-header-height-not-remeasured [観測] 見えているものを塗り替え、新しく現れたものをくり返しで拾う作りは、ビューの使い回しと回数の上限で取りこぼした。作る時点で次の中身を渡す形にすると、どちらも無くなった — 根拠: — / 覆すコスト: — / 記録: review-001.md
+- 2026-12-27 ios-group-header-height-not-remeasured [観測] 組み合わせの表に「縮んで別の見出しが新しく見える」が無く、独立レビューで見つかった — 根拠: — / 覆すコスト: — / 記録: review-001.md
+- 2026-12-27 ios-group-header-height-not-remeasured [観測] 差分の適用が行う入力の正規化 (重複 ID の後勝ち) を、適用前に同じ配列を使う処理が通していなかった。相方のレビューだけが見つけた — 根拠: — / 覆すコスト: — / 記録: second-opinion-code-002.md
+- 2026-12-27 ios-group-header-height-not-remeasured [点検] 所要 110 分 (最長のワーカー: 再レビュー 14 分)。review-001.md は CHANGES_REQUESTED、002・003 は APPROVED、verify-001.md は VALID (Scenario 21 件)、相方レビューは提案 1 回・コード 3 回。iOS 本体は 27.0・17.5 とも 660 件成功。足したテスト 17 件は 17.2 秒 — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 ios-group-header-height-not-remeasured [点検] 統合確認 OK 95116d5 (4 系統の合計 8 分 42 秒 / 上限 10 分。iOS 本体 660・iOS Sample 48・Android 本体 552・Android Sample 164 件、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 ios-group-header-height-not-remeasured [起動] 蒸留担当 — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 ios-group-header-height-not-remeasured [見送り] core/ADR-0040 の現行照合の行に、グループの見出しの中央寄せを `UIHostingConfiguration` の標準の置き方が行うという古い記述が残っている (今は `KsSupplementaryPlacement` が置く)。決定とは食い違わない — 根拠: 蒸留担当の報告 / 覆すコスト: 低 / 記録: kasane/decisions/core/0040-center-narrow-content.md
+- 2026-12-27 ios-group-header-height-not-remeasured [見送り] `collection-engine.md` の分割 (提案)。散文が約 20,500 字になった — 根拠: 蒸留担当の提案 / 覆すコスト: 低 / 記録: —
+- 2026-12-27 ios-group-header-height-not-remeasured [申し送り] 利用者向け Skill の追従が要る: `kscollectionview-ios` の `layout.md` (ja・en とも 241 行目) の「グループの見出しは高さの変化に追従しないので、高さの変わる見出しは使わないで」が誤りになった — 根拠: 蒸留担当の報告 / 覆すコスト: — / 記録: —
+- 2026-12-27 ios-group-header-height-not-remeasured [発見] `kasane/handbook/cross/test-execution.md` の 68 行目は、`ENABLE_TESTABILITY=YES` を付ければ Release でテストを流せるように読めるが、今はコンパイルできない — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-27 ios-group-header-height-not-remeasured [観測] 教訓を 2 件新設、2 件の回数を更新。昇格待ちは `fix-motion-defects-with-numeric-ab-on-device` (5 回) と `measure-the-reported-appearance-not-a-proxy` (4 回) — 根拠: — / 覆すコスト: — / 記録: kasane/lessons/inbox/
+- 2026-12-27 ios-group-header-height-not-remeasured [点検] 蒸留 OK 4807795。概念の文書 2 枚を更新、ADR は無し (core/ADR-0040 は現行照合のファイル名だけ直した) — 根拠: — / 覆すコスト: — / 記録: archive
+- 2026-12-27 — [点検] 受け入れ検証 OK 18b667a (4 系統の合計 8 分 12 秒 / 上限 10 分。iOS 本体 660・iOS Sample 48・Android 本体 552・Android Sample 164 件、失敗 0)。完了条件 2 件とも満たす。見張りの知らせは 0 件 — 根拠: 委任状の完了条件 / 覆すコスト: — / 記録: autopilot-report.md

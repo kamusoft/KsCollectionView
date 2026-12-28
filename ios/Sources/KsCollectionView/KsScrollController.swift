@@ -10,6 +10,9 @@ public final class KsScrollController {
     public init() {}
 
     /// 指定した ID の項目へスクロールします。
+    ///
+    /// 項目は、上下の `contentPadding` を除いた範囲の `position` の位置に現れます。スクロールできる範囲の端を
+    /// 越える位置には動かず、端で止まります。存在しない ID を指定したときは何も起きません。
     public func scrollTo(
         id: some Hashable,
         position: KsScrollPosition = .start,
@@ -18,12 +21,15 @@ public final class KsScrollController {
         receiver?.receive(.item(id: AnyHashable(id), position: position, animated: animated))
     }
 
-    /// コンテンツの先頭へスクロールします。
+    /// コンテンツの先頭へスクロールします。上の `contentPadding` とルートのヘッダーも見える位置です。
     public func scrollToStart(animated: Bool = true) {
         receiver?.receive(.start(animated: animated))
     }
 
     /// コンテンツの末尾へスクロールします。
+    ///
+    /// 最後の項目の下端を、項目の高さによらず、下の `contentPadding` を除いた範囲の末尾に合わせます。
+    /// ルートのフッターは、その下に続きます。
     public func scrollToEnd(animated: Bool = true) {
         receiver?.receive(.end(animated: animated))
     }

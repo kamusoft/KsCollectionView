@@ -59,8 +59,8 @@ The state is a `KsPagingState`, an enum without associated values. You set it; t
 | State | What the library does |
 |---|---|
 | `.idle` | Calls `onLoadMore` when the user is near the end. With no items at all, calls it right away: this is the first load |
-| `.appending` | Does not ask. Shows the "loading the next page" display at the bottom when there are items, or the "first loading" display in the middle when there are none. Pull to refresh is not accepted |
-| `.refreshing` | Does not ask. With no items, shows the "first loading" display. Once the list has been drawn in this state, the next replacement of the array is shown from the start of the content ("Reload from your own code" explains the condition) |
+| `.appending` | Does not ask. Shows the "loading the next page" display at the bottom when there are items, or the "first loading" display in place of the items when there are none. Pull to refresh is not accepted |
+| `.refreshing` | Does not ask. With no items, shows the "first loading" display. Once the list has received an update in this state, the next replacement of the array is shown from the start of the content ("Reload from your own code" explains the condition) |
 | `.failed` | Does not ask by itself. Asks only when the user triggers the retry action |
 | `.endReached` | Never asks |
 
@@ -248,13 +248,27 @@ Where they appear:
 |---|---|
 | Loading the next page | Overlaid at the bottom center of the visible range, 8 points above the bottom safe area. It does not scroll; items pass behind it. It fades in and out |
 | Next page failed, end of list | After the last item and before the footer, as part of the scrolling content. They get the full width of the list inside the leading and trailing `contentPadding` (all columns in a grid), and your view is centered horizontally in it |
-| First loading, failed with no items, empty | Overlaid in the middle of the visible range (excluding the top and bottom safe areas), in place of the items. The header and footer are still shown when there are no items; if they overlap, this display is in front |
+| First loading, failed with no items, empty | In place of the items, between the header and the footer, as part of the scrolling content (see below) |
+
+The three no-items displays use the full width of the list, not narrowed by the leading and trailing `contentPadding`. Where they sit depends on whether the header, the display, and the footer fit in the visible range together:
+
+| The list has | When everything fits (the list does not scroll) | When it does not fit (scroll to see all) |
+|---|---|---|
+| Neither header nor footer | The middle of the area between the top and bottom safe areas, regardless of `contentPadding` | From the top edge |
+| A header (with or without a footer) | The middle of the space from the bottom of the header to the top of the footer, or to the bottom edge without a footer | Right below the header |
+| Only a footer | The middle of the space from the top edge to the top of the footer | From the top edge |
+
+- An "edge" here is where the safe area or the `contentPadding` of that side ends, whichever reaches further. The space used for centering never includes a safe area.
+- When everything fits, the footer moves down to the bottom of the visible range. When it does not fit, the footer follows the display.
+- With a header taller than the visible range, the display is not visible until the user scrolls. Do not rely on it being seen at once on such a screen.
+- A state with nothing to show (`.idle`, or a failure or empty display you did not supply) takes no space, so the footer sits right below the header. A display for which you return `EmptyView()` still counts as shown.
+- With neither header nor footer, if the top and bottom `contentPadding` together are taller than the list, the list can be scrolled and the display moves with it.
 
 Touches:
 
 - The default "loading the next page" display does not take touches; the items under it can be tapped.
 - A "loading the next page" display that you supply takes the taps within its bounds, even if it contains no button or other control, so the items under it cannot be tapped there. A drag that starts on it still scrolls the list.
-- Controls inside the three no-items displays (the retry button) work even where the display overlaps the header or footer.
+- Controls inside the three no-items displays (the retry button) and controls in the header and footer can all be used. While one of these displays is shown, the list can still be scrolled and pulled to refresh.
 
 ## Add pull to refresh
 
@@ -306,19 +320,30 @@ What the library guarantees:
 Rules:
 
 - When the refresh fails and items are on screen, put the state back instead of setting `.failed`, and show your own notice, as `refreshFailed` does above (the notice of the example stays until the next refresh starts; dismiss yours as your design needs). With no items, `.failed` is right: the "failed with no items" display appears.
-- If the user scrolls down while the indicator is showing and the refresh then fails with the array unchanged, the list goes back to the start when the indicator goes away. On Android the list stays where the user scrolled.
+- On a list with items, if the user scrolls down while the indicator is showing and the refresh then fails with the array unchanged, the list goes back to the start when the indicator goes away. On Android the list stays where the user scrolled.
 
 How the position is chosen when the array of a list with paging is replaced, in general:
 
 | State just before the replacement | Position |
 |---|---|
-| `.refreshing`, and the list has been drawn in that state | The start of the content is shown, wherever the list was scrolled |
-| `.endReached` | If the end was visible and items are added at the end, the list stays at the end |
+| `.refreshing`, and the list has received an update in that state | The start of the content is shown, wherever the list was scrolled |
+| `.endReached` | If the end was visible and items are added at the end, the list stays at the end. In a list whose whole content fits on the screen, it stays at the end only when the added part fits on one screen, and otherwise stays at the start (see "Update the list by replacing the array" in [basics.md](basics.md)) |
 | `.idle`, `.appending`, `.failed` | The list keeps its position; a new page appears below. It does not stick to the end, because that would immediately trigger the next request |
+
+When items arrive in a list that had none, the first row of this table that applies decides the position:
+
+| Just before the items arrived | Position |
+|---|---|
+| A pull-initiated refresh was in progress, or the state was `.refreshing` | The start of the content |
+| The start of the content was visible | It stays at the start |
+| The state was `.endReached` and the end was visible | The end of the content |
+| None of the above | The list keeps its position, and the items appear where the display was. A retry pressed below a tall header does not jump to the start |
+
+When the items go away again, or the display changes while there are none, the list keeps its scroll position; it moves only to the new end if the content becomes too short. However, when a list with no items is refreshed and ends with no items, the start of the content is shown, whether the refresh succeeded or failed. This applies to a pull-initiated refresh (also on a list without paging) and to your own refresh that sets the state to `.refreshing`. For your own refresh, the list must have received an update in the `.refreshing` state.
 
 ## Reload from your own code
 
-A reload that your code starts (a reload button, a changed filter) is the same as a refresh for the model, with one extra concern: showing the result from the start. The list shows the start only if it has already been drawn once in the `.refreshing` state before the array is replaced. When the fetch finishes quickly, the change to `.refreshing` and the new array reach the list in a single update, and the list cannot tell that it was a refresh.
+A reload that your code starts (a reload button, a changed filter) is the same as a refresh for the model, with one extra concern: showing the result from the start. The list shows the start only if it has already received an update in the `.refreshing` state before the array is replaced. The list receives an update when SwiftUI re-evaluates `body` and hands the new values to it. When the fetch finishes quickly, the change to `.refreshing` and the new array reach the list in a single update, and the list cannot tell that it was a refresh.
 
 The simple remedy is to send `scrollToStart` together with the new array, as `FeedModel.reload()` does through the `KsScrollController` it owns. Scroll commands run after the new array is on screen.
 
@@ -351,7 +376,7 @@ struct ReloadableFeedScreen: View {
 }
 ```
 
-- There is a second way, replacing the array only after the list has been drawn in the `.refreshing` state, but the library gives no signal for that moment. This Skill gives no code for it; use the `scrollToStart` remedy.
+- There is a second way, replacing the array only after the list has received the `.refreshing` state, but the library gives no signal for that moment. This Skill gives no code for it; use the `scrollToStart` remedy.
 - A pull-initiated refresh needs neither: the library knows it started the refresh.
 
 ## Color the loading indicators
@@ -385,12 +410,12 @@ struct TintedFeedScreen: View {
 
 ## Place a paged list full screen under the bars
 
-When the list extends under the bars with `.ignoresSafeArea()` (see [layout.md](layout.md)), the three kinds of display that the library overlays respect the safe area. They are not part of the content, so `contentPadding` does not move them.
+When the list extends under the bars with `.ignoresSafeArea()` (see [layout.md](layout.md)), the three kinds of display that the library shows respect the safe area. The pull-to-refresh indicator and the "loading the next page" display are overlaid on the list, so `contentPadding` does not move them; the no-items displays are part of the content.
 
-| Overlay | Position |
+| Display | Position |
 |---|---|
 | Pull-to-refresh indicator | Below the bottom edge of the top bar |
-| First loading, failed with no items, empty | The middle of the area between the top and bottom safe areas |
+| First loading, failed with no items, empty | Between the header and the footer, centered in a space that excludes the top and bottom safe areas. Without a header or footer on a side, it is not hidden under that safe area even when it does not fit |
 | Loading the next page | Above the top edge of the home indicator area |
 
 ```swift
