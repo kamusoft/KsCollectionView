@@ -11,3 +11,7 @@
 - `append-results.png`: 動きが終わった後。左から、50 件 (iOS 前・後、Android 前・後)、6 件 (iOS 後・Android 後)、1 件ずつ (iOS 後・Android 後)
 - `motion-ios-after.png`: iOS の修正後のコマ。上が 6 件、下が 50 件
 - `motion-android-fit-before-after.png`: Android で 6 件を足したときのコマ。上が修正前、下が修正後 (左の数コマは起動の表示)
+
+録画は 1 回目の実装 (`293a50c`) のもの。その後の修正は足した分の数え方だけで、高さのそろった 1 列のこの操作では結果が変わらないため、撮り直していない。
+
+最終のコード (`a963da9`) のテストの全件 (順に流した時間): iOS 本体 666 件成功 (iOS 27.0、275 秒)、iOS Sample 48 件成功 (ユニット 37・UI 11、184 秒)、Android 本体 558 件成功 (22 秒)、Android Sample 164 件成功 (13 秒)。合計 494 秒。iOS 17.5 の iOS 本体 666 件成功 (274 秒)。
