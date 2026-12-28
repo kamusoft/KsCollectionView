@@ -76,3 +76,7 @@
 - 2026-12-28 ios-prefetched-cell-content-refresh [起動] 蒸留担当 — 根拠: — / 覆すコスト: — / 記録: —
 - 2026-12-28 ios-prefetched-cell-content-refresh [点検] 蒸留 OK 788df11。概念の文書 2 枚を更新、ADR は無し — 根拠: — / 覆すコスト: — / 記録: archive
 - 2026-12-28 ios-release-build-concurrency-warnings [起動] 項目の担当 (レーン 1) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-release-build-concurrency-warnings [決定] 後回しにする処理の型を `@MainActor () -> Void` に揃える (`apply`・`runAfterReorderDropSession(_:)` の引数・`KsReorderDrag.workAfterDropSession` の 3 か所) — 根拠: 優先順の 1 (「対象」の表) / 覆すコスト: 低 (1 change の中で閉じる) / 記録: exploration.md
+- 2026-12-28 ios-release-build-concurrency-warnings [決定] 処理を送る行 (`DispatchQueue.main.async(execute:)`) は変えない。型を揃えるだけで警告が消え、送る時点と順番に触れずに済むため — 根拠: 優先順の 4 / 覆すコスト: 低 (2 行) / 記録: exploration.md
+- 2026-12-28 ios-release-build-concurrency-warnings [決定] 新しいテストは足さない。コンパイルの警告はテストで確かめられず、振る舞いは既存の並べ替えのテストが守っているため — 根拠: 優先順の 1 (警告を直すだけ) / 覆すコスト: 低 / 記録: exploration.md
+- 2026-12-28 ios-release-build-concurrency-warnings [点検] 所要 13 分。review-001.md は APPROVED (指摘 0 件)、verify は対象外 (S 級)。利用者役のリリースビルドの警告は、修正前 2 件 → 修正後 0 件 (Xcode 27.3 と 27.0)。iOS 17.5 でも本体の 670 件が成功。足したテストは無い — 根拠: — / 覆すコスト: — / 記録: evidence/consumer-build-warnings.txt
