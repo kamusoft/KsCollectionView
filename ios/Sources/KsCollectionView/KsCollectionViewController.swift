@@ -56,6 +56,8 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // 直近のレイアウトパスで解決した列数。列数が表示領域の幅で決まる layout では、塊の件数を
     // この値の倍数に合わせる。レイアウトを 1 度も解いていない間は未解決 (nil) とする。
     private var resolvedColumnCount: Int?
+    // 直近のレイアウトパスで受け取った表示領域の大きさ。左右の安全領域に重なる分は除かれている。
+    private var resolvedContainerSize: CGSize?
     // 表示領域の大きさが変わる直前に控えた列数と、そのとき控えた位置の世代。変化の後に解けた
     // 列数と突き合わせて、列数が変わったときだけ控えた位置を戻す。世代を併せて持つのは、
     // 控えた位置が別の経路のものへ差し替わっていないことを確かめてから捨てるためである。
@@ -143,9 +145,6 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     private(set) var groupHeaderRemeasureCount = 0
     // 差分の適用より先に、見出しなどの高さか、レイアウトの変化を確定させている間か。
     private var isSettlingBeforeApply = false
-    // レイアウトの変化を差分の適用より先に確定させている間の、適用で消える項目。新しく載るセルの中身と見出しを、
-    // この項目では作らない。
-    private var vanishingIdentifiers: Set<KsItemIdentifier> = []
     // 見出しの高さを確定させている間に作る見出しの、次の構成と配列での中身。セクションの番号で引く。次の配列に
     // 無いグループでは nil を返し、前の中身のまま残させる。
     private var settlingGroupHeaderContent: ((Int) -> AnyView?)?
@@ -360,7 +359,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         // 画面の上での行の位置は、レイアウトが解き直される前に控える。
         let precedingPagingState = configuration.paging != nil ? previousPaging?.state : nil
         let paddingChanged = previousPadding != configuration.contentPadding
-        let settlesLayoutBeforeAppending = (layoutChanged || supplementaryStructureChanged || groupHeaderLayoutChanged)
+        let changesLayoutWhileAppending = (layoutChanged || supplementaryStructureChanged || groupHeaderLayoutChanged)
             && !layoutKindChanged && !groupingDeclarationChanged
             && appendsAtKeptBottom(
                 configuration,
@@ -368,7 +367,8 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
                 wasAtContentTop: wasAtContentTop,
                 wasAtContentBottom: wasAtContentBottom
             )
-        let previousRowPositions = settlesLayoutBeforeAppending ? visibleRowPositions() : []
+        let previousRowPositions = changesLayoutWhileAppending ? visibleRowPositions() : []
+        let settlesLayoutBeforeAppending = !previousRowPositions.isEmpty
 
         self.configuration = configuration
         syncReorderInteraction()
@@ -435,7 +435,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             remeasureVisibleGroupHeadersIfNeeded()
         }
         layoutPagingPlaceholder()
-        settleContentBottomIfKept()
+        settleContentBottomIfKept(hidingRowsAbove: !settlesLayoutBeforeAppending)
         animateRowShifts(rowShifts)
         // 取り直しの結果で先頭を表示した更新では、前の位置に戻さない (core/ADR-0021)。
         // 命令のスクロールの途中では、命令の行き先に任せる。
@@ -599,25 +599,21 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // 先読みの幅をピクセルへ解くための、現在の表示領域の寸法。列の幅はレイアウトが列数を決めるのと
     // 同じ規則 (表示領域の大きさ・内側余白・列の間隔) で求める。
     func prefetchMetrics() -> KsPrefetchMetrics {
+        let insets = collectionView.adjustedContentInset
+        let bounds = collectionView.bounds.size
+        let container = CGSize(
+            width: bounds.width - insets.left - insets.right,
+            height: bounds.height - insets.top - insets.bottom
+        )
         let padding = configuration.contentPadding
         let columnWidth = KsLayoutMetrics.columnWidth(
             for: configuration.layout,
-            containerSize: layoutContainerSize,
+            containerSize: container,
             horizontalPadding: padding.leading + padding.trailing
         )
         // 画面に載る前は表示倍率が決まっていない (0) ことがある。その間は 1 として解く。
         let scale = traitCollection.displayScale
         return KsPrefetchMetrics(columnWidth: columnWidth, displayScale: scale > 0 ? scale : 1)
-    }
-
-    // 行を並べる領域の大きさ。
-    private var layoutContainerSize: CGSize {
-        let insets = collectionView.adjustedContentInset
-        let bounds = collectionView.bounds.size
-        return CGSize(
-            width: bounds.width - insets.left - insets.right,
-            height: bounds.height - insets.top - insets.bottom
-        )
     }
 
     private func configureCollectionView() {
@@ -768,7 +764,6 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             [weak self] cell, indexPath, identifier in
             guard
                 let self,
-                !vanishingIdentifiers.contains(identifier),
                 let item = itemsByID[identifier.value]
             else {
                 // 当てる中身が無いときは、再利用されたセルに前の項目の中身を残さない。
@@ -959,9 +954,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         else {
             return []
         }
-        return appliedIdentifiers[range]
-            .filter { !vanishingIdentifiers.contains($0) }
-            .compactMap { itemsByID[$0.value] }
+        return appliedIdentifiers[range].compactMap { itemsByID[$0.value] }
     }
 
     // 中身の内側の状態だけで高さが変わったときも、枠を測り直させる。
@@ -1700,7 +1693,8 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // レイアウトを確定させてよい更新だけを対象にし、次のものは除く。
     //
     // - 動かして見せない差し替えと、列数が変わる更新。行の組み合わせが変わり、塊の件数も変わりうる
-    // - 残る項目の前の値に合うテンプレートが、次の構成に無い更新
+    // - 項目が消える更新と、前の項目のテンプレートが次の構成に無い更新。前の配列の項目を次の構成で描くことに
+    //   なるが、新しい状態を項目の ID で引く中身は、消えた項目を扱えない
     private func appendsAtKeptBottom(
         _ next: KsCollectionConfiguration<Item>,
         precedingPagingState: KsPagingState?,
@@ -1712,17 +1706,16 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             !isCommandScrolling,
             !appliedIdentifiers.isEmpty,
             currentChunkSize() == appliedChunkSize,
-            columnCount(for: next) == columnCount(for: configuration),
+            columnCount(for: next) == resolvedColumnCount,
             let last = next.items.last,
-            itemsByID[next.id(last)] == nil
+            itemsByID[next.id(last)] == nil,
+            itemsByID.values.allSatisfy({ next.registry.contains(next.templateKey($0)) })
         else {
             return false
         }
         let nextIdentifiers = next.items.map { KsItemIdentifier(next.id($0)) }
-        let hasTemplates = Set(appliedIdentifiers).intersection(nextIdentifiers).allSatisfy { identifier in
-            itemsByID[identifier.value].map { next.registry.contains(next.templateKey($0)) } ?? false
-        }
-        return hasTemplates && edgeToKeep(
+        guard Set(nextIdentifiers).isSuperset(of: appliedIdentifiers) else { return false }
+        return edgeToKeep(
             previous: appliedIdentifiers,
             next: nextIdentifiers,
             precedingPagingState: precedingPagingState,
@@ -1731,15 +1724,17 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         ) == .bottom
     }
 
-    // 今の表示領域で、構成の列数。レイアウトを解かずに求める。
-    private func columnCount(for configuration: KsCollectionConfiguration<Item>) -> Int {
-        guard case let .grid(columns) = configuration.layout.kind else { return 1 }
-        return KsLayoutMetrics.columnCount(
-            for: columns,
-            containerSize: layoutContainerSize,
-            horizontalPadding: configuration.contentPadding.leading + configuration.contentPadding.trailing,
-            columnSpacing: configuration.layout.columnSpacing
-        )
+    // 次の構成の列数。レイアウトを解かずに、直近のレイアウトパスが受け取った表示領域の大きさから求める。
+    private func columnCount(for next: KsCollectionConfiguration<Item>) -> Int? {
+        guard case let .grid(columns) = next.layout.kind else { return 1 }
+        return resolvedContainerSize.map {
+            KsLayoutMetrics.columnCount(
+                for: columns,
+                containerSize: $0,
+                horizontalPadding: next.contentPadding.leading + next.contentPadding.trailing,
+                columnSpacing: next.layout.columnSpacing
+            )
+        }
     }
 
     // 表示範囲に見えている項目と、その上端の、表示範囲の上端からの距離。並びの順。
@@ -1773,12 +1768,8 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         // 前の配列のままの配置で次ページ要求を判定しない。判定は更新の最後に行う。
         isSettlingBeforeApply = true
         defer { isSettlingBeforeApply = false }
-        // 前の配列の行が新しく見えることもあるため、今の構成のキーでのセル登録を先に用意する。消える項目では、
-        // 今の構成のテンプレートを呼ばない (新しい状態を項目の ID で引く中身は、消えた項目を扱えない)。
+        // 前の配列の行が新しく見えることもあるため、今の構成のキーでのセル登録を先に用意する。
         itemsByID.values.forEach { _ = registration(for: configuration.templateKey($0)) }
-        vanishingIdentifiers = Set(appliedIdentifiers)
-            .subtracting(configuration.items.map { KsItemIdentifier(configuration.id($0)) })
-        defer { vanishingIdentifiers = [] }
         UIView.performWithoutAnimation {
             if rebuildsRootSupplementaryViews {
                 rebuildVisibleRootSupplementaryViews(ofKinds: [KsSupplementaryKind.rootHeader, KsSupplementaryKind.rootFooter])
@@ -1855,21 +1846,41 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // 差分のアニメーションが始まる前に、同じ更新の中で合わせる。動きは差分のアニメーションに足し合わされ、
     // 1 つの動きに見える (core/ADR-0018)。高さが決まって行がずれる分も一緒に動かすよう、レイアウトの確定も
     // アニメーションの中で行う。
-    private func settleContentBottomIfKept() {
+    //
+    // - Parameter hidingRowsAbove: 合わせる間に表示範囲の上へ載った行を、動きの間は見せないか。レイアウトの変化を
+    //   差分の適用より先に確定させた更新では重ならないので、隠さない
+    private func settleContentBottomIfKept(hidingRowsAbove: Bool) {
         guard keptContentBottomInUpdate else { return }
         keptContentBottomInUpdate = false
         // 載せたばかりでまだ置かれていない中身は、先に今の枠へ動かさずに置く。
         let previous = visibleHostingViews()
+        let firstPreviousItem = collectionView.indexPathsForVisibleItems.min()
         previous.values.forEach { $0.layoutIfNeeded() }
+        let duration = 0.3
         // 動いている間も、行の中のボタンなどの操作を受け付ける。
-        UIView.animate(withDuration: 0.3, delay: 0, options: .allowUserInteraction) {
+        UIView.animate(withDuration: duration, delay: 0, options: .allowUserInteraction) {
             self.settle(at: .contentBottom)
         }
         for (key, view) in visibleHostingViews() where previous[key] !== view {
             // 合わせる間に新しく載ったセルと見出しは、置き場まで動かさない。動かすと、中身と区切り線が大きさ 0 から
             // 広がって見える。中身の View が自分で付けた動きは残すため、それより奥は触らない。
             ([view] + view.subviews).forEach { $0.layer.removeAllAnimations() }
+            // UIKit は動きの出発点の範囲にもセルを用意する。前から見えている行より前の行は、行間などが変わると、
+            // まだ前の位置から動いている行に重なるため、動きの間は見せない。
+            if hidingRowsAbove, let firstPreviousItem, let indexPath = key.last as? IndexPath,
+               indexPath < firstPreviousItem, isAboveVisibleRect(view.frame) {
+                view.layer.add(Self.hidingAnimation(duration: duration), forKey: nil)
+            }
         }
+    }
+
+    // 動きの間だけ見せない。ビューの透明度は書き換えないので、動きが終われば元に戻る。
+    private static func hidingAnimation(duration: TimeInterval) -> CAAnimation {
+        let animation = CABasicAnimation(keyPath: "opacity")
+        animation.fromValue = 0
+        animation.toValue = 0
+        animation.duration = duration
+        return animation
     }
 
     // 見えているセルと、見出し・ルートのヘッダー / フッターのビュー。種類 (セルは空文字) と位置で引く。
@@ -2055,6 +2066,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             )
         }
         resolvedColumnCount = columnCount
+        resolvedContainerSize = environment.container.effectiveContentSize
 
         let itemSize = NSCollectionLayoutSize(
             widthDimension: .fractionalWidth(1 / CGFloat(columnCount)),

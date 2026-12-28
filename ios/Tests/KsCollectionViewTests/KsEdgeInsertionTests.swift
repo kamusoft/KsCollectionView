@@ -178,11 +178,12 @@ final class KsEdgeInsertionTests: XCTestCase {
     }
 
     // adaptive の列数は余白でも変わる。列数が変わると塊の件数も変わりうるが、末尾への挿入で末尾に留まるのは同じ。
+    // 列数は、左右の安全領域を除いた幅で決まる。安全領域の分も数えると、この条件では列数が変わらないように見える。
     func test余白で列数が変わる更新でも末尾への挿入は新しい末尾に着く() async {
         func configuration(count: Int, sidePadding: CGFloat) -> KsCollectionConfiguration<KsPagingRow> {
             KsCollectionView(
                 (0..<count).map { KsPagingRow(id: $0) },
-                layout: .grid(columns: .adaptive(minItemWidth: 125)),
+                layout: .grid(columns: .adaptive(minItemWidth: 100)),
                 contentPadding: EdgeInsets(top: 0, leading: sidePadding, bottom: 0, trailing: sidePadding)
             ) { row in
                 KsPagingFixedView(text: "\(row.id)", height: Self.rowHeight)
@@ -190,6 +191,7 @@ final class KsEdgeInsertionTests: XCTestCase {
             .configuration
         }
         let controller = KsCollectionViewController(configuration: configuration(count: 60, sidePadding: 0))
+        controller.additionalSafeAreaInsets = UIEdgeInsets(top: 0, left: 40, bottom: 0, right: 40)
         let window = show(controller)
         defer { window.isHidden = true }
         await KsPagingTestSupport.waitForItems(60, in: controller)
@@ -207,8 +209,8 @@ final class KsEdgeInsertionTests: XCTestCase {
         )
     }
 
-    // 余白の変化は、末尾への挿入より先に前の配列のまま確定する。その間に画面へ近づく、消える項目の行を、新しい
-    // テンプレートで作らない。新しい状態を項目の ID で引くテンプレートは、消えた項目を扱えない。
+    // 余白の変化で画面へ近づく行も、同じ更新で消えるなら、新しいテンプレートで作らない。新しい状態を項目の ID で引く
+    // テンプレートは、消えた項目を扱えない。
     func test余白と項目の削除が重なる末尾への挿入では消える項目でテンプレートを呼ばない() async {
         func configuration(
             ids: [Int],
