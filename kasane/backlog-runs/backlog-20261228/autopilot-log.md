@@ -50,7 +50,7 @@
 - 2026-12-28 ios-rows-overlap-on-append-with-padding-change [申し送り] 行間か余白も変わる追加での固定中の見出しのずれを、`collection-engine.md` の「分かっている限界」の表に書いた (行間で約 60pt、下の余白と不揃いな行で 500pt 以上)。直しで値が変わったら、行の重なりの行に加えてこの行も書き換える — 根拠: 蒸留担当の報告 / 覆すコスト: — / 記録: collection-engine.md
 - 2026-12-28 ios-rows-overlap-on-append-with-padding-change [起動] 項目の担当 (レーン 1) — 根拠: — / 覆すコスト: — / 記録: —
 - 2026-12-28 ios-rows-overlap-on-append-with-padding-change [点検] 見張り: 独立レビュー 2 周目 20 分 — 続行: 条件を変えたテストを iOS 27.0 と 17.5 で流して待っていて、同じ確認の繰り返しではない — 根拠: 見張り / 覆すコスト: — / 記録: —
-- 2026-12-28 ios-rows-overlap-on-append-with-padding-change [決定] 項目が消える更新を直しの対象から外し、3 周目のレビューに出す (停止報告の案 A)。外した更新は起点と同じ動きに戻し、残る重なりは「分かっている限界」に書く。3 周目で、直しの仕組みを足さないと解けない Major が残れば保留にする — 根拠: 優先順の 4 (コードが減り、起票の場面は直ったまま)・レビューの上限 3 周の内 / 覆すコスト: 低 (1 change の中で閉じる) / 記録: exploration.md・deviation.md
+- 2026-12-28 ios-rows-overlap-on-append-with-padding-change [決定] 項目が消える更新を直しの対象から外し、3 周目のレビューに出す (停止報告の案 A)。外した更新は起点と同じ動きに戻し、残る重なりは「分かっている限界」に書く。3 周目で、直しの仕組みを足さないと解けない Major が残れば保留にする — 根拠: 優先順の 4 (コードが減り、起票の場面は直ったまま)・レビューの上限 3 周の内 / 覆すコスト: 低 (1 change の中で閉じる) / 記録: exploration.md
 - 2026-12-28 ios-rows-overlap-on-append-with-padding-change [点検] 見張り: 項目の担当 所要の合計 120 分 — 続行: 停止報告への答えの後の修正と両 OS の全件を終え、3 周目の独立レビューが走っている。待っていたのはテストの全件の終わり — 根拠: 見張り / 覆すコスト: — / 記録: —
 - 2026-12-28 ios-rows-overlap-on-append-with-padding-change [決定] ふつうの書き方の画面で再現したので直し、余白・行間などの変化を、前の配列のまま追加より先に確定させる形にした — 根拠: 優先順の 1・2 (「対象」の前倒しの判断、core/ADR-0018) / 覆すコスト: 低 (1 change の中で閉じる) / 記録: exploration.md の決定事項
 - 2026-12-28 ios-rows-overlap-on-append-with-padding-change [決定] 項目が 1 つでも消える更新・列数が変わる更新・list とグリッドの切り替え・グループの宣言の有無が変わる更新は対象から外し、起点と同じ動きのままにした — 根拠: 優先順の 4、停止報告への答え / 覆すコスト: 低 / 記録: exploration.md の決定事項
@@ -63,3 +63,7 @@
 - 2026-12-28 ios-rows-overlap-on-append-with-padding-change [観測] 余白や列間でレイアウトが変わる直しでは、列数が変わる adaptive と左右の安全領域の条件を、初めから測る表に入れておけば、レビューの指摘を減らせた — 根拠: 担当の報告 / 覆すコスト: — / 記録: review-001〜002.md
 - 2026-12-28 ios-rows-overlap-on-append-with-padding-change [点検] 所要 134 分 (最長のワーカー: 独立レビュー 2 周目 24 分)。review-003.md は APPROVED (Suggestion 1)、001・002 は CHANGES_REQUESTED で指摘はすべて解消。verify は対象外 (S 級)。iOS 17.5 でも本体の 668 件が成功。足したテストは既存の表に 2 条件と新しい 2 件で、約 5 秒伸びた (見積もり)。本体のコードは 1 ファイルで約 190 行増えた。実機と iOS 18〜26 は確かめていない — 根拠: — / 覆すコスト: — / 記録: —
 - 2026-12-28 ios-rows-overlap-on-append-with-padding-change [点検] 統合確認 OK a30c868 (4 系統の合計 8 分 20 秒 / 上限 10 分。iOS 本体 668・iOS Sample 48・Android 本体 558・Android Sample 164 件、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-rows-overlap-on-append-with-padding-change [起動] 蒸留担当 — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-rows-overlap-on-append-with-padding-change [点検] 蒸留 OK b28cbe2。概念の文書 1 枚を更新、ADR は無し — 根拠: — / 覆すコスト: — / 記録: archive
+- 2026-12-28 ios-rows-overlap-on-append-with-padding-change [観測] 昇格待ちの教訓に `tabulate-simultaneous-change-combinations-before-position-fix` (3 回) が加わった。`fix-motion-defects-with-numeric-ab-on-device` は 7 回 — 根拠: 蒸留担当の報告 / 覆すコスト: — / 記録: kasane/lessons/inbox
+- 2026-12-28 ios-prefetched-cell-content-refresh [起動] 項目の担当 (レーン 1) — 根拠: — / 覆すコスト: — / 記録: —
