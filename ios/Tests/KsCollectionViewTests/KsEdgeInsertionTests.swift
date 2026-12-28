@@ -164,6 +164,9 @@ final class KsEdgeInsertionTests: XCTestCase {
             for (upper, lower) in zip(spans, spans.dropFirst()) {
                 XCTAssertLessThan(upper.maxY - lower.minY, 2, "\(upper.offset) 番と \(lower.offset) 番の行が重なっています (\(change.name))")
             }
+            if change.pinnedHeader {
+                await assertPinnedHeaderStaysWhileMoving(in: controller)
+            }
 
             await KsPagingTestSupport.waitForItems(rows.count, in: controller)
             await KsPagingTestSupport.settleLayout(controller)
@@ -438,6 +441,8 @@ final class KsEdgeInsertionTests: XCTestCase {
         var bottomPadding: (CGFloat, CGFloat) = (50, 50)
         var rowSpacing: (CGFloat, CGFloat) = (0, 0)
         var footerHeight: (CGFloat, CGFloat)?
+        // 見出しを固定した 1 つのグループにするか。
+        var pinnedHeader = false
 
         static let all = [
             EndChange(name: "ページング・下の余白", bottomPadding: (50, 120)),
@@ -445,6 +450,7 @@ final class KsEdgeInsertionTests: XCTestCase {
             EndChange(name: "利用者のフッターの高さ", paging: false, footerHeight: (40, 160)),
             EndChange(name: "不揃いな行を多く足す", unevenRows: true, addedCount: 30),
             EndChange(name: "不揃いな行・下の余白・行間", unevenRows: true, addedCount: 3, bottomPadding: (50, 120), rowSpacing: (0, 6)),
+            EndChange(name: "固定した見出し・不揃いな行", paging: false, unevenRows: true, addedCount: 3, pinnedHeader: true),
         ]
     }
 
@@ -463,6 +469,9 @@ final class KsEdgeInsertionTests: XCTestCase {
                 text: "\(row.id)",
                 height: change.unevenRows ? [44, 87, 60, 130, 52, 44, 100][row.id % 7] : Self.rowHeight
             )
+        }
+        if change.pinnedHeader {
+            view = view.groups(by: \.group) { _, _ in FixedHeightView(text: "見出し", height: 30) }
         }
         if change.paging {
             view = view.paging(.endReached) {}
@@ -524,6 +533,27 @@ final class KsEdgeInsertionTests: XCTestCase {
             .compactMap { view.layer.animation(forKey: $0) as? CABasicAnimation }
             .filter { $0.keyPath == keyPath && $0.isAdditive }
             .compactMap { $0.fromValue as? NSValue }
+    }
+
+    // 表示位置の動きが終わるまで、固定中の見出しが描かれている位置が、止まる位置から外れない。
+    private func assertPinnedHeaderStaysWhileMoving(in controller: KsCollectionViewController<KsPagingRow>) async {
+        let collectionView = controller.collectionView!
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(5)
+        var movingFrameCount = 0
+        while collectionView.layer.animation(forKey: "bounds.origin") != nil {
+            guard clock.now < deadline else { return XCTFail("表示位置の動きが期限内に終わりませんでした") }
+            let header = collectionView.visibleSupplementaryViews(ofKind: KsSupplementaryKind.groupHeader).first
+            if let list = collectionView.layer.presentation(), let drawn = header?.layer.presentation() {
+                let position = drawn.frame.minY - list.bounds.minY
+                XCTAssertEqual(position, collectionView.safeAreaInsets.top, accuracy: 1, "固定中の見出しが止まる位置から外れています")
+                if abs(list.bounds.minY - collectionView.bounds.minY) > 1 {
+                    movingFrameCount += 1
+                }
+            }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertGreaterThan(movingFrameCount, 0, "前提: 表示位置が動いている間に測っている")
     }
 
     // 描かれている行の上端と下端 (画面の上端から) を、配列の順に返す。透明な行は除く。

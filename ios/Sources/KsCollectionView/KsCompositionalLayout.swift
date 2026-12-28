@@ -131,6 +131,28 @@ internal final class KsCompositionalLayout: UICollectionViewCompositionalLayout 
         }
         guard abs(collectionView.contentOffset.y - target) >= 0.5 else { return }
         collectionView.contentOffset = CGPoint(x: collectionView.contentOffset.x, y: target)
+        if edge == .bottom {
+            moveVisiblePinnedGroupHeaders(in: collectionView)
+        }
+    }
+
+    // 表示位置を動かした分だけ、見えている固定の見出しも同じアニメーションの中で動かす。
+    //
+    // 固定する位置は表示位置から決まるが、UIKit が見出しを置き直すのは次のレイアウトで、そのときに付く動きは、
+    // ここで表示位置に付く動きと長さも加速も違うことがある (iOS 27)。揃えないと、動きの間、固定中の見出しが
+    // 止まる位置から外れて描かれる。高さは次のレイアウトに任せ、上端だけを合わせる。
+    private func moveVisiblePinnedGroupHeaders(in collectionView: UICollectionView) {
+        guard groupHeaderPinning?() != nil else { return }
+        let kind = KsSupplementaryKind.groupHeader
+        for indexPath in collectionView.indexPathsForVisibleSupplementaryElements(ofKind: kind) {
+            guard
+                let header = collectionView.supplementaryView(forElementKind: kind, at: indexPath),
+                let attributes = layoutAttributesForSupplementaryView(ofKind: kind, at: indexPath)
+            else {
+                continue
+            }
+            header.center.y += attributes.frame.minY - header.frame.minY
+        }
     }
 
     // ドラッグ & ドロップで置く先の隙間が動いたときに、隙間の位置を受け取る。UIKit は隙間を動かすたびに
