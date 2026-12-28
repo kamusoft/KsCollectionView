@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.lazy.grid.LazyGridItemInfo
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -20,7 +21,8 @@ import androidx.compose.runtime.setValue
  *   挿入した項目が表示範囲の下に外れる。端を表示中の端への挿入は、表示範囲を端に留める (core/ADR-0018)。
  *   先頭では表示範囲を先頭に要求し直す (挿入した項目がフェードで現れ、元の項目は配置の
  *   アニメーションで後ろへずれる)。末尾では、挿入を反映した次のフレームから表示範囲を末尾まで
- *   なめらかに送り ([followEnd])、挿入した項目はフェードで現れる
+ *   なめらかに送り ([followEnd])、挿入した項目はフェードで現れる。先頭も表示していたとき (全体が収まる
+ *   一覧) の末尾への挿入は、足した分が表示範囲の高さに収まるときだけ末尾へ送り、収まらなければ先頭のままにする
  * - 見出しを上端に固定しているとき、表示範囲の先頭の項目は固定中の見出しの裏に隠れた項目になる。
  *   列数が変わるとその項目が先頭に保たれ、見出しの下に見えていた項目が動く。列数が変わったときは、
  *   見出しのすぐ下に見えていた項目を見出しのすぐ下に戻す
@@ -52,6 +54,12 @@ internal class KsPositionKeeper<Item> {
 
     /** 末尾への挿入で、最初に配置されたときにフェードで出す項目・見出しのキー。 */
     val appearing = KsAppearingItems()
+
+    /**
+     * 末尾へ送るのを、足した分が表示範囲の高さに収まるときに限る場合の、足した最初の項目か見出しの lazy の index。
+     * 限らなければ null。
+     */
+    private var appendedStartToFit: Int? = null
 
     /**
      * 表示範囲を末尾へ送る要求の延べ回数。値が変わったら、挿入を反映した後に [followEnd] を呼ぶ。
@@ -190,7 +198,12 @@ internal class KsPositionKeeper<Item> {
             return true
         }
         if (previousItems.isEmpty()) {
-            if (precedingPagingState == null) return false
+            if (precedingPagingState == null) {
+                // 先頭に見えていたルートのフッターが保たれると、届いた項目の末尾に着く。
+                if (state.canScrollBackward) return false
+                state.requestScrollToItem(0)
+                return true
+            }
             return keepFromEmpty(state, items, key, plan, precedingPagingState, belowHeader)
         }
         val atStart = !state.canScrollBackward
@@ -205,11 +218,26 @@ internal class KsPositionKeeper<Item> {
             // ここでは位置を要求しない。index を変える位置の要求は配置のアニメーションを打ち切り、
             // 表示範囲が一瞬で末尾へ飛ぶため。既定の位置の保ち方 (見えている先頭の項目を保つ) のまま
             // 挿入を反映させ、次のフレームから末尾までなめらかに送る。
-            appearing.replace(appendedKeys(previousItems, items, key, plan))
-            endFollowRequestCount += 1
+            val appendedKeys = appendedKeys(previousItems, items, key, plan)
+            val appendedStart = plan.totalLazyCount - (if (plan.hasFooter) 1 else 0) - appendedKeys.size
+            requestEndFollow(appendedKeys, startToFit = appendedStart.takeIf { atStart })
+            // 並び順も変わる差し替えでは、既定の保ち方が元の先頭の項目を追って、先頭から外れる。
+            if (atStart && key(items.first()) != key(previousItems.first())) state.requestScrollToItem(0)
             return true
         }
         return false
+    }
+
+    /**
+     * 挿入を反映した後に [followEnd] を呼ばせる。
+     *
+     * @param appendedKeys 末尾に足された項目・見出しのキー
+     * @param startToFit 足した分が収まるときだけ末尾へ送るなら、足した最初の項目か見出しの lazy の index
+     */
+    private fun requestEndFollow(appendedKeys: List<Any>, startToFit: Int?) {
+        appearing.replace(appendedKeys)
+        appendedStartToFit = startToFit
+        endFollowRequestCount += 1
     }
 
     /**
@@ -249,8 +277,7 @@ internal class KsPositionKeeper<Item> {
         // ヘッダーが表示範囲の外なら、保つ枠が無くなるか項目の後ろへ動くため、項目の先頭からの位置に直す。
         if (belowHeader != null) state.requestScrollToItem(plan.leadingCount, belowHeader)
         if (precedingPagingState == KsPagingState.EndReached && !state.canScrollForward) {
-            appearing.replace(appendedKeys(emptyList(), items, key, plan))
-            endFollowRequestCount += 1
+            requestEndFollow(appendedKeys(emptyList(), items, key, plan), startToFit = null)
         }
         return true
     }
@@ -288,14 +315,24 @@ internal class KsPositionKeeper<Item> {
      * 挿入を反映した測定ですでに表示範囲に配置された項目は、配置のアニメーションがフェードで出して
      * いるため、[appearing] の登録から外す。残りの項目は、送る途中で最初に配置されたときにフェードする。
      * 送る距離は、足された項目を表示範囲の端に配置させてから実測する。
+     *
+     * 先頭も表示していたときの挿入では、足した分が収まらなければ送らず、先頭のままにする。
      */
     suspend fun followEnd(state: LazyGridState) {
+        val startToFit = appendedStartToFit
+        appendedStartToFit = null
         // 挿入と同じフレームでは位置を要求せず、挿入を反映した後から送る (android/ADR-0006)。
         appearing.removeAll(state.layoutInfo.visibleItemsInfo.map { it.key })
         try {
             if (!state.canScrollForward) return
+            if (overflows(state, startToFit)) return
             // 1 px 送って、表示範囲のすぐ外に足された項目を配置させる (距離を実測するため)。
             state.scrollBy(1f)
+            if (overflows(state, startToFit)) {
+                // 前からある項目が表示範囲をちょうど埋めていて、送るまで足した項目が見えなかった。
+                state.scrollBy(-1f)
+                return
+            }
             val remaining = state.distanceToEnd()
             if (remaining == null) {
                 // 足された項目が多く、最後の項目がまだ配置されていない。
@@ -306,6 +343,11 @@ internal class KsPositionKeeper<Item> {
         } finally {
             appearing.clear()
         }
+    }
+
+    private fun overflows(state: LazyGridState, startToFit: Int?): Boolean {
+        val plan = plan ?: return false
+        return startToFit != null && state.fitsAppended(plan, columns, startToFit) == false
     }
 
     private fun isInsertion(newId: Any, previousId: Any, previousItems: List<Item>, key: (Item) -> Any): Boolean =
@@ -344,6 +386,50 @@ internal class KsPositionKeeper<Item> {
 
 /** 末尾への挿入で表示範囲を末尾へ送る動きの速さ。配置のアニメーションの既定と同じばね。 */
 private val KsEndFollowSpec = spring<Float>(stiffness = Spring.StiffnessMediumLow)
+
+/**
+ * 末尾に足した分の縦の長さが、表示範囲の高さに収まるか。足した項目も見出しも配置されていなければ null。
+ *
+ * 前からある最後の行の下端から、足した最後の行の下端までを数える。表示範囲の外の行は測られていないため、
+ * 配置された行の平均の高さで数える。項目の行と見出しは高さが違うことが多いため、別に数える。
+ *
+ * @param plan 今の構成
+ * @param columns 列数
+ * @param firstIndex 末尾に足した最初の項目か見出しの lazy の index
+ */
+private fun LazyGridState.fitsAppended(plan: KsGroupPlan, columns: Int, firstIndex: Int): Boolean? {
+    val rows = plan.rows(columns)
+    val endIndex = plan.totalLazyCount - (if (plan.hasFooter) 1 else 0)
+    val (appended, previous) = layoutInfo.visibleItemsInfo.filter { it.index < endIndex }.partition { it.index >= firstIndex }
+    if (appended.isEmpty()) return null
+    val top = previous.maxOfOrNull { it.offset.y + it.size.height } ?: appended.minOf { it.offset.y }
+    val bottom = appended.maxOf { it.offset.y + it.size.height }
+
+    // 足した項目だけの行。グリッドで前からある最後の行の空きに入った項目は、平均に入れない。
+    val firstRow = previous.maxOfOrNull { rows.rowOfLazy(it.index) + 1 } ?: rows.rowOfLazy(firstIndex)
+    val appendedRows = appended.filter { rows.rowOfLazy(it.index) >= firstRow }
+    // 足した行が見えなければ、前からある行の高さで数える。
+    val itemRowHeight = appendedRows.averageRowHeight(rows, ofHeaders = false) ?: previous.averageRowHeight(rows, ofHeaders = false)
+    val headerHeight = appendedRows.averageRowHeight(rows, ofHeaders = true) ?: previous.averageRowHeight(rows, ofHeaders = true)
+
+    val lastIndex = appended.maxOf { it.index }
+    val hiddenRowCount = rows.rowOfLazy(endIndex - 1) - rows.rowOfLazy(lastIndex)
+    val lastGroup = plan.groupOfHeaderLazy(lastIndex).takeIf { it >= 0 } ?: plan.groupOfItem(plan.itemIndexOfLazy(lastIndex))
+    val hiddenHeaderCount = if (plan.hasHeaders) plan.groupCount - 1 - lastGroup else 0
+    val height = bottom - top +
+        (hiddenRowCount - hiddenHeaderCount) * (itemRowHeight ?: 0f) + hiddenHeaderCount * (headerHeight ?: 0f)
+    return height <= layoutInfo.viewportSize.height
+}
+
+/** 見出しの行か項目の行の、高さの平均。行の高さは、並んだ項目のうちいちばん高いものの高さ。行が無ければ null。 */
+private fun List<LazyGridItemInfo>.averageRowHeight(rows: KsGroupRows, ofHeaders: Boolean): Float? =
+    filter { (it.key is KsGroupHeaderKey) == ofHeaders && it.key !is KsRootSlotKey }
+        .groupBy { rows.rowOfLazy(it.index) }
+        .values
+        .map { row -> row.maxOf { it.size.height } }
+        .takeIf { it.isNotEmpty() }
+        ?.average()
+        ?.toFloat()
 
 /**
  * コンテンツの末尾 (下側の余白を含む) を表示範囲の下端に合わせるのに必要な前方へのスクロール量。

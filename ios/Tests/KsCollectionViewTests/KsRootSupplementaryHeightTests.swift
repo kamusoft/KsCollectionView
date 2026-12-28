@@ -194,16 +194,17 @@ final class KsRootSupplementaryHeightTests: XCTestCase {
 
     func test末尾へ留めるかはヘッダーの高さが変わる前の表示位置で決まる() async {
         // 16 行 (704pt) は、ヘッダーが 140pt なら表示範囲 (800pt) より長く、40pt なら収まる。
-        let cases: [(from: CGFloat, to: CGFloat, offset: CGFloat, keepsBottom: Bool)] = [
+        let cases: [(from: CGFloat, to: CGFloat, offset: CGFloat, count: Int, keepsBottom: Bool)] = [
             // 末尾が見えていなければ、縮んで収まっても末尾へ送らない。
-            (140, 40, 0, false), (140, 40, 20, false),
-            // 全体が見えていれば末尾にもいるため、伸びて収まらなくなっても末尾に留める (core/ADR-0018)。
-            (40, 140, 0, true),
+            (140, 40, 0, 60, false), (140, 40, 20, 60, false),
+            // 全体が見えていれば末尾にもいるため、足した分が 1 画面に収まるなら、伸びて収まらなくなっても末尾に留める。
+            // 1 画面を超えて足したら、先頭のままにする。
+            (40, 140, 0, 20, true), (40, 140, 0, 60, false),
             // 末尾にいれば、縮んでも新しい末尾に留める。
-            (140, 40, 44, true),
+            (140, 40, 44, 60, true),
         ]
-        for (from, to, offset, keepsBottom) in cases {
-            let label = "\(from) → \(to) / 表示位置 \(offset)"
+        for (from, to, offset, count, keepsBottom) in cases {
+            let label = "\(from) → \(to) / 表示位置 \(offset) / \(count) 件"
             let controller = makeController(header: from, count: 16)
             let window = Support.show(controller, size: Self.size)
             defer { window.isHidden = true }
@@ -211,8 +212,8 @@ final class KsRootSupplementaryHeightTests: XCTestCase {
             Support.scroll(controller, to: offset)
             await Support.settleLayout(controller)
 
-            controller.update(configuration: makeConfiguration(header: to, count: 60))
-            await Support.waitForItems(60, in: controller)
+            controller.update(configuration: makeConfiguration(header: to, count: count))
+            await Support.waitForItems(count, in: controller)
             await Support.settleLayout(controller)
             let position = controller.collectionView.contentOffset.y
             if keepsBottom {

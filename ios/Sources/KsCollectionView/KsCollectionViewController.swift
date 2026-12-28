@@ -1391,7 +1391,17 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         // 命令で動いている間の差し替えは、差分を動かさずに当てる。動かすと、命令で新しく画面に入る行が離れた
         // 位置から滑り込み、その間は画面が空き、行き先の行も逆向きに動く。
         let animates = allowsAnimation && !isCommandScrolling
-        compositionalLayout?.edgeToKeepAfterUpdate = animates ? edge : nil
+        // 先頭も表示していたときの末尾への挿入は、足した項目が測られてから、末尾に留めるかを決める。
+        let appendedStart = edge == .bottom && wasAtContentTop
+            ? (identifiers.lastIndex(where: existingIdentifiers.contains) ?? -1) + 1
+            : nil
+        var keptEdge: KsContentEdge?
+        if animates, let edge {
+            compositionalLayout?.edgeToKeepAfterUpdate = { [unowned self] in
+                keptEdge = edgeAfterMeasuring(edge, appendedStart: appendedStart)
+                return keptEdge
+            }
+        }
         defer { compositionalLayout?.edgeToKeepAfterUpdate = nil }
         // アニメーションを切る差し替えでは差分の適用の中で位置を動かせないため、適用の直後に端へ合わせる。
         // 取り直しの結果は差し替えと同時に先頭から表示する (core/ADR-0021)。
@@ -1403,7 +1413,6 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             // 差分の適用と同時に端へ合わせる。適用の完了時に、前に控えた位置へ戻さない。
             discardPositionAdjustments()
         }
-        keptContentBottomInUpdate = animates && edge == .bottom
         dataSource.apply(snapshot, animatingDifferences: animates) { [weak self] in
             guard let self else { return }
             applyingSnapshotCount = max(0, applyingSnapshotCount - 1)
@@ -1418,7 +1427,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             if let edge = edgeAwaitingApply {
                 edgeAwaitingApply = nil
                 anchorGenerationAwaitingApply = nil
-                switch edge {
+                switch edgeAfterMeasuring(edge, appendedStart: appendedStart) {
                 case .top: scrollToContentTopAfterReplacement()
                 case .bottom: scrollToContentBottomAfterReplacement()
                 }
@@ -1433,6 +1442,90 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             flushPendingCommands()
             evaluatePaging()
         }
+        // 更新のアニメーションが動かなかった適用では、まだ決まっていない。
+        keptContentBottomInUpdate = animates
+            && (keptEdge ?? edge.map { edgeAfterMeasuring($0, appendedStart: appendedStart) }) == .bottom
+    }
+
+    // 差分を反映したレイアウトで、留める端を決める。
+    //
+    // 差し替えの直前に先頭と末尾の両方を表示していたときの末尾への挿入では、足した分が 1 画面に収まるときだけ
+    // 末尾に留める。収まらないのに末尾に留めると、足した始めの項目が飛ばされる。
+    //
+    // - Parameter appendedStart: 両方の端を表示していたときの、末尾に足した最初の項目の位置。ほかは nil
+    private func edgeAfterMeasuring(_ edge: KsContentEdge, appendedStart: Int?) -> KsContentEdge {
+        guard edge == .bottom, let appendedStart, !appendedItemsFitViewport(from: appendedStart) else { return edge }
+        return .top
+    }
+
+    // 末尾に足した分の縦の長さが、一覧の枠の高さに収まるか。前からある最後の行の下端から、足した最後の行の下端
+    // までを数える。
+    //
+    // この時点で測られているのは、先頭を表示したままで見える行と見出しだけである。残りは推定の高さで置かれているため、
+    // 足したもののうち測られたものの平均の高さに置き換えて数える。項目の行と見出しは高さが違うことが多いため、別に数える。
+    private func appendedItemsFitViewport(from start: Int) -> Bool {
+        // 行はグループごとに行頭から始まる。
+        let columnCount = max(1, resolvedColumnCount ?? 1)
+        let rows = appliedChunkTable.groups
+            .filter { $0.itemRange.upperBound >= start }
+            .flatMap { group in
+                stride(from: group.itemRange.lowerBound, to: group.itemRange.upperBound, by: columnCount)
+                    .map { $0..<min($0 + columnCount, group.itemRange.upperBound) }
+            }
+        let appendedRows = rows.filter { $0.lowerBound >= start }
+        let previousRow = rows.last { $0.lowerBound < start }
+        guard
+            let last = rows.last.flatMap(rowFrame),
+            let top = previousRow.map({ $0.lowerBound..<min($0.upperBound, start) }).flatMap(rowFrame)?.maxY
+                ?? appendedRows.first.flatMap(rowFrame)?.minY
+        else {
+            return true
+        }
+        let visibleBottom = collectionView.bounds.maxY
+        let measured = Array(appendedRows.lazy.compactMap(rowFrame).prefix { $0.minY < visibleBottom }.map(\.height))
+        var height = last.maxY - top
+        // 前からある行がほぼ枠を埋めていて足した行が 1 つも見えないときは、推定の高さのまま数える。
+        if !measured.isEmpty {
+            let average = measured.reduce(0, +) / CGFloat(measured.count)
+            height += CGFloat(appendedRows.count - measured.count) * (average - last.height)
+        }
+        height += hiddenGroupHeaderCorrection(from: start)
+        return height <= collectionView.bounds.height
+    }
+
+    // 足したグループの見出しのうち、まだ見えていないものを、見えている見出しの平均の高さに置き換えたときの差。
+    private func hiddenGroupHeaderCorrection(from start: Int) -> CGFloat {
+        guard configuration.grouping?.header != nil, let layout = compositionalLayout else { return 0 }
+        let visibleBottom = collectionView.bounds.maxY
+        var hidden: [CGFloat] = []
+        var measuredAppended: [CGFloat] = []
+        var measuredPrevious: [CGFloat] = []
+        for group in appliedChunkTable.groups {
+            guard let frame = layout.unadjustedGroupHeaderAttributes(section: group.sectionRange.lowerBound)?.frame else {
+                continue
+            }
+            if group.itemRange.lowerBound < start {
+                measuredPrevious.append(frame.height)
+            } else if frame.minY < visibleBottom {
+                measuredAppended.append(frame.height)
+            } else {
+                hidden.append(frame.height)
+            }
+        }
+        let measured = measuredAppended.isEmpty ? measuredPrevious : measuredAppended
+        guard !measured.isEmpty else { return 0 }
+        let average = measured.reduce(0, +) / CGFloat(measured.count)
+        return hidden.reduce(0) { $0 + average - $1 }
+    }
+
+    // 1 つの行に並ぶ項目を囲む枠。
+    private func rowFrame(_ offsets: Range<Int>) -> CGRect? {
+        offsets.compactMap(itemFrame).reduce(nil) { $0?.union($1) ?? $1 }
+    }
+
+    private func itemFrame(atOffset offset: Int) -> CGRect? {
+        KsItemOffsetLookup.indexPath(forItemOffset: offset, in: collectionView)
+            .flatMap { collectionView.collectionViewLayout.layoutAttributesForItem(at: $0)?.frame }
     }
 
     // 命令で動いている途中の見え方。見えている項目の上端の画面の上での位置と、行き先までの残りの距離。
@@ -1494,6 +1587,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // 差し替えの直前に表示範囲がコンテンツの先頭 / 末尾にあり (1pt 未満の差は一致とみなす)、
     // 差し替えでその端に新しい項目が入るとき、表示範囲を留める端。どちらでもなければ nil で、
     // 表示範囲はコンテンツの位置を保つ既定のままにする。先頭と末尾の両方に当たるときは先頭を採る。
+    // 先頭も表示していたときの末尾は、足した項目が測られてから決め直す (`edgeAfterMeasuring`)。
     //
     // ページングを付けた一覧では、差し替えの直前のページングの状態で置き方を変える (core/ADR-0021)。
     // 直前が取り直し中なら位置によらず先頭を留め、直前が終端以外なら末尾には留めない。
