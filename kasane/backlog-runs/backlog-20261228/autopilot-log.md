@@ -81,3 +81,5 @@
 - 2026-12-28 ios-release-build-concurrency-warnings [決定] 新しいテストは足さない。コンパイルの警告はテストで確かめられず、振る舞いは既存の並べ替えのテストが守っているため — 根拠: 優先順の 1 (警告を直すだけ) / 覆すコスト: 低 / 記録: exploration.md
 - 2026-12-28 ios-release-build-concurrency-warnings [点検] 所要 13 分。review-001.md は APPROVED (指摘 0 件)、verify は対象外 (S 級)。利用者役のリリースビルドの警告は、修正前 2 件 → 修正後 0 件 (Xcode 27.3 と 27.0)。iOS 17.5 でも本体の 670 件が成功。足したテストは無い — 根拠: — / 覆すコスト: — / 記録: evidence/consumer-build-warnings.txt
 - 2026-12-28 ios-release-build-concurrency-warnings [点検] 統合確認 OK 257ff6f (4 系統の合計 8 分 7 秒 / 上限 10 分。iOS 本体 670・iOS Sample 48・Android 本体 558・Android Sample 164 件、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-release-build-concurrency-warnings [起動] 蒸留担当 — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-release-build-concurrency-warnings [点検] 蒸留 OK c451e11。長命の文書への反映と ADR は無し — 根拠: — / 覆すコスト: — / 記録: archive
