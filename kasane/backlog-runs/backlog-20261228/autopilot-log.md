@@ -83,3 +83,4 @@
 - 2026-12-28 ios-release-build-concurrency-warnings [点検] 統合確認 OK 257ff6f (4 系統の合計 8 分 7 秒 / 上限 10 分。iOS 本体 670・iOS Sample 48・Android 本体 558・Android Sample 164 件、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
 - 2026-12-28 ios-release-build-concurrency-warnings [起動] 蒸留担当 — 根拠: — / 覆すコスト: — / 記録: —
 - 2026-12-28 ios-release-build-concurrency-warnings [点検] 蒸留 OK c451e11。長命の文書への反映と ADR は無し — 根拠: — / 覆すコスト: — / 記録: archive
+- 2026-12-28 — [点検] 受け入れ検証 OK a38975a (4 系統の合計 8 分 4 秒 / 上限 10 分。失敗 0)。完了条件は 2 行とも満たす — 根拠: 委任状の完了条件 / 覆すコスト: — / 記録: autopilot-report.md
