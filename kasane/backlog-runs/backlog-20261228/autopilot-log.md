@@ -62,3 +62,4 @@
 - 2026-12-28 ios-rows-overlap-on-append-with-padding-change [観測] レビューの指摘への直し (消える項目の扱い) で仕組みを足したら、次の周で新しい Major を生んだ。範囲を狭める案があるときは、先にそちらを検討する — 根拠: 担当の報告 / 覆すコスト: — / 記録: review-002.md
 - 2026-12-28 ios-rows-overlap-on-append-with-padding-change [観測] 余白や列間でレイアウトが変わる直しでは、列数が変わる adaptive と左右の安全領域の条件を、初めから測る表に入れておけば、レビューの指摘を減らせた — 根拠: 担当の報告 / 覆すコスト: — / 記録: review-001〜002.md
 - 2026-12-28 ios-rows-overlap-on-append-with-padding-change [点検] 所要 134 分 (最長のワーカー: 独立レビュー 2 周目 24 分)。review-003.md は APPROVED (Suggestion 1)、001・002 は CHANGES_REQUESTED で指摘はすべて解消。verify は対象外 (S 級)。iOS 17.5 でも本体の 668 件が成功。足したテストは既存の表に 2 条件と新しい 2 件で、約 5 秒伸びた (見積もり)。本体のコードは 1 ファイルで約 190 行増えた。実機と iOS 18〜26 は確かめていない — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-rows-overlap-on-append-with-padding-change [点検] 統合確認 OK a30c868 (4 系統の合計 8 分 20 秒 / 上限 10 分。iOS 本体 668・iOS Sample 48・Android 本体 558・Android Sample 164 件、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
