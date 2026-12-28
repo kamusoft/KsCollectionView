@@ -49,3 +49,4 @@
 - 2026-12-28 ios-pinned-header-jitters-on-append [観測] 昇格待ちの教訓 `fix-motion-defects-with-numeric-ab-on-device` が 6 回になった — 根拠: 蒸留担当の報告 / 覆すコスト: — / 記録: kasane/lessons/inbox
 - 2026-12-28 ios-rows-overlap-on-append-with-padding-change [申し送り] 行間か余白も変わる追加での固定中の見出しのずれを、`collection-engine.md` の「分かっている限界」の表に書いた (行間で約 60pt、下の余白と不揃いな行で 500pt 以上)。直しで値が変わったら、行の重なりの行に加えてこの行も書き換える — 根拠: 蒸留担当の報告 / 覆すコスト: — / 記録: collection-engine.md
 - 2026-12-28 ios-rows-overlap-on-append-with-padding-change [起動] 項目の担当 (レーン 1) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-rows-overlap-on-append-with-padding-change [点検] 見張り: 独立レビュー 2 周目 20 分 — 続行: 条件を変えたテストを iOS 27.0 と 17.5 で流して待っていて、同じ確認の繰り返しではない — 根拠: 見張り / 覆すコスト: — / 記録: —
