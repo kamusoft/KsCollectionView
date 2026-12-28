@@ -1458,25 +1458,35 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         return .top
     }
 
-    // 末尾に足した項目の高さの合計が、一覧の枠の高さに収まるか。
+    // 末尾に足した分の縦の長さが、一覧の枠の高さに収まるか。前からある最後の項目の下端から、足した最後の項目の
+    // 下端までを数える。
     //
-    // この時点で測られているのは、先頭を表示したままで見える項目だけである。残りは推定の高さで置かれていて、推定は
-    // 前からある項目の高さに引きずられるため、足した項目のうち測られたものの平均で数える。
+    // この時点で測られているのは、先頭を表示したままで見える項目だけである。残りの行は推定の高さで置かれていて、
+    // 推定は前からある項目の高さに引きずられるため、足した項目のうち測られたものの平均の高さに置き換えて数える。
     private func appendedItemsFitViewport(from start: Int) -> Bool {
-        let count = appliedIdentifiers.count - start
+        let count = appliedIdentifiers.count
         let previousBottom = start > 0 ? itemFrame(atOffset: start - 1)?.maxY : nil
-        guard let top = previousBottom ?? itemFrame(atOffset: start)?.minY else { return true }
-        var bottom = top
-        var measuredCount = 0
-        for offset in start..<(start + count) {
-            guard let frame = itemFrame(atOffset: offset), frame.minY < collectionView.bounds.maxY else { break }
-            bottom = max(bottom, frame.maxY)
-            measuredCount += 1
+        guard
+            let last = itemFrame(atOffset: count - 1),
+            let top = previousBottom ?? itemFrame(atOffset: start)?.minY
+        else {
+            return true
         }
-        // 前からある項目がほぼ枠を埋めていて足した項目が 1 つも見えないときは、推定の高さで数える。
-        let height = measuredCount > 0
-            ? (bottom - top) * CGFloat(count) / CGFloat(measuredCount)
-            : collectionView.collectionViewLayout.collectionViewContentSize.height - top
+        var height = last.maxY - top
+        let visibleBottom = collectionView.bounds.maxY
+        let measured = Array(
+            (start..<count).lazy
+                .compactMap { self.itemFrame(atOffset: $0) }
+                .prefix { $0.minY < visibleBottom }
+                .map(\.height)
+        )
+        // 前からある項目がほぼ枠を埋めていて足した項目が 1 つも見えないときは、推定の高さのまま数える。
+        if !measured.isEmpty {
+            let columnCount = max(1, resolvedColumnCount ?? 1)
+            let unmeasuredRowCount = (count - start - measured.count + columnCount - 1) / columnCount
+            let average = measured.reduce(0, +) / CGFloat(measured.count)
+            height += CGFloat(unmeasuredRowCount) * (average - last.height)
+        }
         return height <= collectionView.bounds.height
     }
 

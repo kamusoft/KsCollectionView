@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.lazy.grid.LazyGridItemInfo
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -218,7 +219,7 @@ internal class KsPositionKeeper<Item> {
             // 挿入を反映させ、次のフレームから末尾までなめらかに送る。
             requestEndFollow(appendedKeys(previousItems, items, key, plan), onlyIfFits = atStart)
             // 並び順も変わる差し替えでは、既定の保ち方が元の先頭の項目を追って、先頭から外れる。
-            if (atStart) state.requestScrollToItem(0)
+            if (atStart && key(items.first()) != key(previousItems.first())) state.requestScrollToItem(0)
             return true
         }
         return false
@@ -316,14 +317,15 @@ internal class KsPositionKeeper<Item> {
      */
     suspend fun followEnd(state: LazyGridState) {
         val keysToFit = appendedKeysToFit
+        appendedKeysToFit = null
         // 挿入と同じフレームでは位置を要求せず、挿入を反映した後から送る (android/ADR-0006)。
         appearing.removeAll(state.layoutInfo.visibleItemsInfo.map { it.key })
         try {
             if (!state.canScrollForward) return
-            if (keysToFit != null && state.fitsAppended(keysToFit) == false) return
+            if (keysToFit != null && state.fitsAppended(keysToFit, columns) == false) return
             // 1 px 送って、表示範囲のすぐ外に足された項目を配置させる (距離を実測するため)。
             state.scrollBy(1f)
-            if (keysToFit != null && state.fitsAppended(keysToFit) == false) {
+            if (keysToFit != null && state.fitsAppended(keysToFit, columns) == false) {
                 // 前からある項目が表示範囲をちょうど埋めていて、送るまで足した項目が見えなかった。
                 state.scrollBy(-1f)
                 return
@@ -378,13 +380,15 @@ internal class KsPositionKeeper<Item> {
 private val KsEndFollowSpec = spring<Float>(stiffness = Spring.StiffnessMediumLow)
 
 /**
- * 末尾に足した分の高さが、表示範囲の高さに収まるか。足した項目が 1 つも配置されていなければ null。
+ * 末尾に足した分の縦の長さが、表示範囲の高さに収まるか。足した項目も見出しも配置されていなければ null。
  *
- * 表示範囲の外の項目は測られていないため、配置されたものの平均で数える。
+ * 前からある最後の項目の下端から、足した最後の項目の下端までを数える。表示範囲の外の行と見出しは測られて
+ * いないため、配置されたものの平均の高さで数える。
  *
  * @param appendedKeys 末尾に足した項目・見出しのキー
+ * @param columns 列数
  */
-private fun LazyGridState.fitsAppended(appendedKeys: Set<Any>): Boolean? {
+private fun LazyGridState.fitsAppended(appendedKeys: Set<Any>, columns: Int): Boolean? {
     val info = layoutInfo
     val placed = info.visibleItemsInfo.filter { it.key in appendedKeys }
     if (placed.isEmpty()) return null
@@ -393,9 +397,19 @@ private fun LazyGridState.fitsAppended(appendedKeys: Set<Any>): Boolean? {
     val top = info.visibleItemsInfo.filter { it.index < firstIndex }.maxOfOrNull { it.offset.y + it.size.height }
         ?: placed.minOf { it.offset.y }
     val bottom = placed.maxOf { it.offset.y + it.size.height }
-    val height = (bottom - top).toFloat() * appendedKeys.size / placed.size
+    val (headers, rows) = placed.partition { it.key is KsGroupHeaderKey }
+    // 足した項目が見えず見出しだけが見えるときは、前からある項目の高さで数える。
+    val itemHeight = rows.ifEmpty { info.visibleItemsInfo.filter { it.index < firstIndex && it.key !is KsGroupHeaderKey } }
+        .averageHeight()
+    val headerCount = appendedKeys.count { it is KsGroupHeaderKey }
+    val hiddenItemCount = appendedKeys.size - headerCount - rows.size
+    val hiddenRowCount = (hiddenItemCount + columns - 1) / columns
+    val height = bottom - top + hiddenRowCount * itemHeight + (headerCount - headers.size) * headers.averageHeight()
     return height <= info.viewportSize.height
 }
+
+private fun List<LazyGridItemInfo>.averageHeight(): Float =
+    if (isEmpty()) 0f else sumOf { it.size.height }.toFloat() / size
 
 /**
  * コンテンツの末尾 (下側の余白を含む) を表示範囲の下端に合わせるのに必要な前方へのスクロール量。

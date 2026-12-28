@@ -322,6 +322,8 @@ final class KsEdgeInsertionTests: XCTestCase {
         var layout = KsCollectionLayout.list
         // 足した項目を新しいグループにするか。false ならグループを宣言しない。
         var addsGroup = false
+        // 足したグループの見出しの高さ。
+        var headerHeight: CGFloat = 30
         var pagingState: KsPagingState?
         var footer = false
 
@@ -354,6 +356,10 @@ final class KsEdgeInsertionTests: XCTestCase {
                 name: "並び順も変わる", initial: [180, 180], added: Array(repeating: 78, count: 50), reversesInitial: true
             ),
             ShortListAppend(name: "ちょうど 1 画面の一覧", initial: [844], added: Array(repeating: 78, count: 50)),
+            // 足した項目の一部が最終行の空きに入る。行の数で数えないと収まると誤る (実際は 990pt)。
+            ShortListAppend(
+                name: "最終行に空きのあるグリッド", initial: [600], added: Array(repeating: 330, count: 11), layout: .grid(columns: .fixed(3))
+            ),
             ShortListAppend(name: "前からある行より高い行", initial: [44], added: Array(repeating: 200, count: 8)),
             ShortListAppend(name: "1 画面より高い 1 件", initial: [100, 100], added: [1_300]),
         ]
@@ -372,6 +378,10 @@ final class KsEdgeInsertionTests: XCTestCase {
             ),
             ShortListAppend(
                 name: "終端の後", initial: Array(repeating: 100, count: 7), added: Array(repeating: 100, count: 4), pagingState: .endReached
+            ),
+            // 見出しは 1 度しか現れない。項目の数だけ数えると収まらないと誤る。
+            ShortListAppend(
+                name: "高い見出し", initial: [420], added: Array(repeating: 50, count: 6), addsGroup: true, headerHeight: 350
             ),
             ShortListAppend(name: "前からある行より低い行", initial: [600], added: Array(repeating: 50, count: 8)),
         ]
@@ -392,7 +402,7 @@ final class KsEdgeInsertionTests: XCTestCase {
             KsPagingFixedView(text: "\(row.id)", height: append.height(of: row.id))
         }
         if append.addsGroup {
-            view = view.groups(by: \.group) { group, _ in FixedHeightView(text: "\(group)", height: 30) }
+            view = view.groups(by: \.group) { group, _ in FixedHeightView(text: "\(group)", height: group == 1 ? append.headerHeight : 30) }
         }
         if let state = append.pagingState {
             view = view.paging(state) {}

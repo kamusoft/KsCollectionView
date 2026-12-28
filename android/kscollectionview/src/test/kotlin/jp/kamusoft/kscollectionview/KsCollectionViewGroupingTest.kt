@@ -913,6 +913,10 @@ internal class KsCollectionViewGroupingTest {
                 ShortListAppend("終端の後", initial = listOf(120.dp), added = many, pagingState = KsPagingState.EndReached),
                 ShortListAppend("始めの項目が無くなる", initial = listOf(120.dp, 120.dp), added = many, removedCount = 1),
                 ShortListAppend("並び順も変わる", initial = listOf(120.dp, 120.dp), added = many, reversesInitial = true),
+                // 足した項目の一部が最終行の空きに入る。行の数で数えないと収まると誤る (実際は 750dp)。
+                ShortListAppend(
+                    "最終行に空きのあるグリッド", initial = listOf(450.dp), added = List(11) { 250.dp }, layout = KsLayout.Grid(KsColumns.Fixed(3)),
+                ),
                 ShortListAppend("前からある行より高い行", initial = listOf(40.dp), added = List(8) { 150.dp }),
                 ShortListAppend("1 画面より高い 1 件", initial = listOf(60.dp, 60.dp), added = listOf(900.dp)),
                 ShortListAppend("ちょうど 1 画面の一覧", initial = listOf(600.dp), added = many),
@@ -939,6 +943,10 @@ internal class KsCollectionViewGroupingTest {
                 ShortListAppend("新しいグループ", initial = List(9) { 60.dp }, added = List(4) { 60.dp }, addsGroup = true),
                 ShortListAppend(
                     "終端の後", initial = List(9) { 60.dp }, added = List(4) { 60.dp }, pagingState = KsPagingState.EndReached,
+                ),
+                // 見出しは 1 度しか現れない。項目の数だけ数えると収まらないと誤る。
+                ShortListAppend(
+                    "高い見出し", initial = listOf(280.dp), added = List(6) { 40.dp }, addsGroup = true, addedHeaderHeight = 250.dp,
                 ),
                 ShortListAppend("前からある行より低い行", initial = listOf(500.dp), added = List(8) { 40.dp }),
             )
@@ -1013,6 +1021,8 @@ internal class KsCollectionViewGroupingTest {
         val reversesInitial: Boolean = false,
         val layout: KsLayout = KsLayout.List,
         val addsGroup: Boolean = false,
+        /** 足したグループの見出しの高さ。 */
+        val addedHeaderHeight: Dp = 30.dp,
         val hasFooter: Boolean = false,
         val pagingState: KsPagingState? = null,
     ) {
@@ -1056,7 +1066,10 @@ internal class KsCollectionViewGroupingTest {
                     null
                 },
                 groups = if (case.addsGroup) {
-                    KsGroups(by = { it.first.substringBefore("-") }) { value, _ -> HeaderText(value, value) }
+                    KsGroups(by = { it.first.substringBefore("-") }) { value, _ ->
+                        val height = if (value == "added") case.addedHeaderHeight else headerHeight
+                        Box(Modifier.fillMaxWidth().height(height).testTag("header-$value"))
+                    }
                 } else {
                     null
                 },
