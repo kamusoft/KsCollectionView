@@ -4,7 +4,7 @@
 
 | 項目 (change-id) | 状態 | ブランチ | マージの SHA | 備考 |
 |---|---|---|---|---|
-| short-list-append-jumps-to-end | 蒸留待ち | `autopilot/backlog-20261228--short-list-append-jumps-to-end` | `dd891e7` | 全体が画面に収まる一覧は先頭と末尾の両方を表示しているため、末尾へまとめて足すと末尾へ移っていた。足した分が 1 画面に収まるときだけ末尾に留め、収まらなければ先頭のままにした (両 OS)。Android で、フッターだけの 0 件の一覧が読み込みで末尾に着く不具合も直した |
+| short-list-append-jumps-to-end | 蒸留中 | `autopilot/backlog-20261228--short-list-append-jumps-to-end` | `dd891e7` | 全体が画面に収まる一覧は先頭と末尾の両方を表示しているため、末尾へまとめて足すと末尾へ移っていた。足した分が 1 画面に収まるときだけ末尾に留め、収まらなければ先頭のままにした (両 OS)。Android で、フッターだけの 0 件の一覧が読み込みで末尾に着く不具合も直した |
 | ios-pinned-header-jitters-on-append | 未着手 | — | — | |
 | ios-rows-overlap-on-append-with-padding-change | 未着手 | — | — | |
 | ios-prefetched-cell-content-refresh | 未着手 | — | — | |
