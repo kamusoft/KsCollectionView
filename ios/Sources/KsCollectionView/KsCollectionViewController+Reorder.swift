@@ -251,7 +251,7 @@ extension KsCollectionViewController: KsReorderInteractionOwner {
     }
 
     // ドロップのセッションが終わった後に行う処理を控える。すでに終わっていれば次の周回で行う。
-    func runAfterReorderDropSession(_ work: @escaping () -> Void) {
+    func runAfterReorderDropSession(_ work: @escaping @MainActor () -> Void) {
         guard let drag = reorderDrag, !drag.hasDropSessionEnded else {
             DispatchQueue.main.async(execute: work)
             return

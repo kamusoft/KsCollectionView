@@ -22,7 +22,7 @@ internal struct KsReorderDrag {
     // ドロップのセッションが終わったか。
     var hasDropSessionEnded = false
     // ドロップのセッションが終わった後に行う処理 (受け入れなかった並びの戻し・並びの揃え)。
-    var workAfterDropSession: [() -> Void] = []
+    var workAfterDropSession: [@MainActor () -> Void] = []
     // このドラッグのセッション。ドロップのセッションの終わりが、このドラッグのものかを確かめるのに使う。
     var dragSession: ObjectIdentifier?
     // 差分データソースの並びを見せている並びへ揃えるまでの間、UIKit が見せている並び。揃えが要らなければ nil。
