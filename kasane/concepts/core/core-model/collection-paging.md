@@ -232,7 +232,7 @@ iOS の Pull to Refresh のインジケータは、同じ色を指定しても 2
 | 差し替えの直前の状態 | 表示範囲 |
 |---|---|
 | 取り直し中 | 差し替えと同時にコンテンツの先頭 (ルートのヘッダーの上端) を表示する。途中までスクロールしていても、件数が大きく変わる差し替え (10,000 件から 1 ページ目に戻す等) でも同じ |
-| 終端 | ADR-0018 のまま。末尾を表示中の末尾への挿入は末尾に留める |
+| 終端 | ページングを付けない一覧と同じ。末尾を表示中の末尾への挿入は末尾に留める。全体が画面に収まる一覧では、足した分が 1 画面に収まるときだけ末尾に留め、収まらなければ先頭のままにする (core/ADR-0041、[collection-items](collection-items.md) の「全体が収まる一覧の末尾への挿入」) |
 | 待機・追加読み込み中・失敗 | 末尾への挿入でも末尾に留めず、各プラットフォームの既定の位置の保ち方にする。届いたページは今の位置の下に現れる。末尾に留めると、送られた先でまた発火の条件をすぐ満たし、スクロールしなくても最後のページまで読み込みが続くため |
 
 最後のページが届くのと同時に終端にした差し替えは、直前が追加読み込み中なので末尾に留めない。
@@ -342,6 +342,6 @@ iOS で上の `contentPadding` に安全領域の分を入れた一覧では、�
 - [iOS コレクションエンジン](../../ios/architecture/collection-engine.md) / [Android Compose ラッパー](../../android/architecture/compose-wrapper.md) — 一覧全体の実現
 - core/ADR-0005 (5 状態の外形と責務の分担)、core/ADR-0019 (失敗の状態と再試行)、core/ADR-0020 (発火の条件としきい値)、core/ADR-0022 (非同期の処理と待ち方)、core/ADR-0023 (Pull to Refresh)
 - core/ADR-0021 (表示範囲の置き方。0018 を一部改訂)、core/ADR-0024 (6 つの表示と差し替え口。0005 を一部改訂)、core/ADR-0025 (重ねる表示と安全領域。0017 を一部改訂)、core/ADR-0039 (0 件の表示の置き場。0024・0025 を一部改訂)
-- core/ADR-0011 (不正入力の release 挙動)、core/ADR-0017 (安全領域)、core/ADR-0018 (端を表示中の端への挿入)、core/ADR-0034 (並べ替えのドラッグ中は判定しない。0020 を一部改訂)、core/ADR-0035 (読み込み中の表示の色)
+- core/ADR-0011 (不正入力の release 挙動)、core/ADR-0017 (安全領域)、core/ADR-0018 (端を表示中の端への挿入。全体が収まる一覧は core/ADR-0041 が一部改訂)、core/ADR-0034 (並べ替えのドラッグ中は判定しない。0020 を一部改訂)、core/ADR-0035 (読み込み中の表示の色)
 
 出典: kasane/changes/archive/2026-09-29-paging-state-machine/ (design.md・deviation.md)、kasane/changes/archive/2026-10-04-paging-indicator-color/ (proposal.md・deviation.md)、kasane/changes/archive/2026-12-26-no-item-placeholder-overlaps-tall-header/ (proposal.md・deviation.md)
