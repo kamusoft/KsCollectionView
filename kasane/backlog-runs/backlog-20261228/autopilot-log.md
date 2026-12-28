@@ -32,3 +32,9 @@
 - 2026-12-28 short-list-append-jumps-to-end [申し送り] 利用者向け Skill の追従が要る: `kscollectionview-ios`・`kscollectionview-android` (ja・en) の、端への追加の説明 (`paging.md` の「終端」の行、ios の `basics.md` の差し替えの説明など) — 根拠: 担当の報告 / 覆すコスト: — / 記録: —
 - 2026-12-28 short-list-append-jumps-to-end [点検] 所要 70 分 (最長のワーカー: 独立レビュー 7 分)。review-004.md は APPROVED、verify-004.md は VALID、相方のレビューは提案 1 回・コード 4 回。iOS 17.5 でも本体の 666 件が成功。足したテストは iOS 6 件・Android 6 件で、iOS は約 16 秒伸びた — 根拠: — / 覆すコスト: — / 記録: —
 - 2026-12-28 short-list-append-jumps-to-end [点検] 統合確認 OK dd891e7 (4 系統の合計 8 分 20 秒 / 上限 10 分。iOS 本体 666・iOS Sample 48・Android 本体 558・Android Sample 164 件、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 short-list-append-jumps-to-end [起動] 蒸留担当 — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 short-list-append-jumps-to-end [決定] core/ADR-0041 を自動承認した (先頭と末尾の両方を表示しているときの末尾への挿入は、足した分が 1 画面に収まるときだけ末尾に留める)。core/ADR-0018 の一部改訂で、範囲は委任状の例外のとおり — 根拠: 委任状の自動承認と任せない判断の例外 / 覆すコスト: 高 (両 OS の既定の動きと ADR に及ぶ) / 記録: kasane/decisions/core/0041
+- 2026-12-28 short-list-append-jumps-to-end [見送り] 足した分の測り方・「1 画面」を枠の高さとすること・列数が同時に変わる差し替えを対象にしないことは、内部に閉じて可逆なため ADR にしない — 根拠: 蒸留担当の判断 / 覆すコスト: 低 / 記録: 概念の文書・archive の proposal.md
+- 2026-12-28 short-list-append-jumps-to-end [見送り] 概念の文書の分割 (提案)。散文が `collection-engine.md` は約 21,200 字、`compose-wrapper.md` は約 12,000 字で、目安の 10,000 字を超えている (どちらもこの変更より前から) — 根拠: 蒸留担当の提案 / 覆すコスト: 低 / 記録: —
+- 2026-12-28 short-list-append-jumps-to-end [点検] 蒸留 OK bc96cbb。概念の文書 4 枚を更新、ADR 1 件 — 根拠: — / 覆すコスト: — / 記録: archive
+- 2026-12-28 ios-pinned-header-jitters-on-append [起動] 項目の担当 (レーン 1) — 根拠: — / 覆すコスト: — / 記録: —
