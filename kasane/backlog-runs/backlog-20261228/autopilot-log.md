@@ -67,3 +67,8 @@
 - 2026-12-28 ios-rows-overlap-on-append-with-padding-change [点検] 蒸留 OK b28cbe2。概念の文書 1 枚を更新、ADR は無し — 根拠: — / 覆すコスト: — / 記録: archive
 - 2026-12-28 ios-rows-overlap-on-append-with-padding-change [観測] 昇格待ちの教訓に `tabulate-simultaneous-change-combinations-before-position-fix` (3 回) が加わった。`fix-motion-defects-with-numeric-ab-on-device` は 7 回 — 根拠: 蒸留担当の報告 / 覆すコスト: — / 記録: kasane/lessons/inbox
 - 2026-12-28 ios-prefetched-cell-content-refresh [起動] 項目の担当 (レーン 1) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-prefetched-cell-content-refresh [決定] 画面で再現したので直し、テンプレートを呼び直すべき更新のたびに世代を進め、画面に入る時点で世代の古い行だけを作り直す — 根拠: 優先順の 1 (「対象」の前倒しの判断) / 覆すコスト: 低 (1 change の中で閉じる) / 記録: exploration.md の決定事項
+- 2026-12-28 ios-prefetched-cell-content-refresh [決定] 作り直す項目は、位置ではなくセルが持つ ID で引く。並べ替えや差分の適用の途中では、位置から引いた項目が食い違いうるため — 根拠: 優先順の 1 / 覆すコスト: 低 / 記録: exploration.md の決定事項
+- 2026-12-28 ios-prefetched-cell-content-refresh [決定] 足すテストは本体の単体テスト 2 件だけにし、Sample の UI テストは足さない — 根拠: 優先順の 1 (足すテストは条件を絞る方針) / 覆すコスト: 低 / 記録: exploration.md の決定事項
+- 2026-12-28 ios-prefetched-cell-content-refresh [申し送り] スクロール性能の体感ゲートは未判定。親の状態を変えた直後に送ると、待っていた 9 行前後が画面に入るときに 1 回ずつ作り直される。確かめ方は、基準機 (iPhone 11 相当) の Release 構成で「大量件数」の画面をフリックし、あわせて状態を切り替えた直後のフリックも見る。Sample の既存の画面に「全選択」のような切り替えは無い — 根拠: 委任状の「このプロジェクトの方針」 / 覆すコスト: 低 / 記録: exploration.md・evidence/runtime-check.md
+- 2026-12-28 ios-prefetched-cell-content-refresh [点検] 所要 37 分。review-001.md は APPROVED (指摘 0 件)、verify は対象外 (S 級)。再現: 古い行が見えた回数は修正前 36 回中 36 回、修正後 0 回 (iOS 27.0・17.5)。iOS 17.5 でも本体の 670 件が成功。足したテストは 2 件で約 0.1 秒。実機は確かめていない — 根拠: — / 覆すコスト: — / 記録: —
