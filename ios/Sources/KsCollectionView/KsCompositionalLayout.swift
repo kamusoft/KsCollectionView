@@ -19,8 +19,9 @@ internal final class KsCompositionalLayout: UICollectionViewCompositionalLayout 
     // 見出しを固定する構成のときに書き換えの材料を返す。固定しないときは nil を返す。
     var groupHeaderPinning: (() -> KsGroupHeaderPinning?)?
 
-    // 次の更新の後に表示範囲を留める端。差分を適用する間だけ設定する。
-    var edgeToKeepAfterUpdate: KsContentEdge?
+    // 次の更新の後に表示範囲を留める端を返す。差分を適用する間だけ設定する。新しく見える項目が測られてから
+    // 決められるよう、更新のアニメーションの中で呼ぶ。
+    var edgeToKeepAfterUpdate: (() -> KsContentEdge?)?
 
     // 引っ張って始めた取り直しの間に、一覧が上端へ足している余白 (上端の安全領域の分)。固定する位置は
     // この余白の分だけ下がった表示範囲の上端を基準にするため、安全領域と二重に数えないよう差し引く。
@@ -118,7 +119,7 @@ internal final class KsCompositionalLayout: UICollectionViewCompositionalLayout 
     // 同じアニメーションで表示範囲が動く (core/ADR-0018)。
     override func finalizeCollectionViewUpdates() {
         super.finalizeCollectionViewUpdates()
-        guard let edge = edgeToKeepAfterUpdate, let collectionView else { return }
+        guard let edge = edgeToKeepAfterUpdate?(), let collectionView else { return }
         let insets = collectionView.adjustedContentInset
         let top = -insets.top
         let target: CGFloat

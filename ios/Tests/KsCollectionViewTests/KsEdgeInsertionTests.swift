@@ -195,7 +195,213 @@ final class KsEdgeInsertionTests: XCTestCase {
         XCTAssertEqual(controller.collectionView.contentOffset.y, 600, accuracy: 0.5, "表示範囲が動いています")
     }
 
+    // 全体が収まる一覧 (先頭と末尾の両方を表示中) の末尾へ、1 画面に収まらない分を足すと、先頭のままにする。
+    // 足した行の高さは前からある行と違うことがあるため、件数だけでは収まるかを決められない場合も並べる。
+    func test全体が収まる一覧の末尾へ1画面を超えて足すと先頭のままになる() async {
+        for append in ShortListAppend.overflowing {
+            let (controller, window) = await showShortList(append)
+            defer { window.isHidden = true }
+            let top = -controller.collectionView.adjustedContentInset.top
+
+            controller.update(configuration: makeConfiguration(append, updated: true))
+            XCTAssertEqual(controller.collectionView.contentOffset.y, top, accuracy: 0.5, "更新の中で動いています (\(append.name))")
+            XCTAssertTrue(
+                animationStarts(of: controller.collectionView, keyPath: "bounds.origin").allSatisfy { $0.cgPointValue.y == 0 },
+                "表示位置の動きが付いています (\(append.name))"
+            )
+            await KsPagingTestSupport.waitForItems(append.updated.count, in: controller)
+            await KsPagingTestSupport.settleLayout(controller)
+            XCTAssertEqual(controller.collectionView.contentOffset.y, top, accuracy: 0.5, "先頭にありません (\(append.name))")
+            XCTAssertGreaterThan(KsPagingTestSupport.bottomOffset(in: controller), top + 1, "前提: 画面からあふれる (\(append.name))")
+        }
+    }
+
+    // 足した分が 1 画面に収まるなら、画面からあふれても末尾に留めて、足した項目を見せる。
+    func test全体が収まる一覧の末尾へ1画面に収まる分を足すと末尾に留まる() async {
+        for append in ShortListAppend.fitting {
+            let (controller, window) = await showShortList(append)
+            defer { window.isHidden = true }
+
+            controller.update(configuration: makeConfiguration(append, updated: true))
+            XCTAssertEqual(
+                controller.collectionView.contentOffset.y,
+                KsPagingTestSupport.bottomOffset(in: controller),
+                accuracy: 0.5,
+                "更新の中で新しい末尾に合っていません (\(append.name))"
+            )
+            await KsPagingTestSupport.waitForItems(append.updated.count, in: controller)
+            await KsPagingTestSupport.settleLayout(controller)
+            let bottom = KsPagingTestSupport.bottomOffset(in: controller)
+            XCTAssertGreaterThan(bottom, 1, "前提: 画面からあふれる (\(append.name))")
+            XCTAssertEqual(controller.collectionView.contentOffset.y, bottom, accuracy: 0.5, "末尾に留まっていません (\(append.name))")
+            let firstAdded = KsPagingTestSupport.itemFrame(offset: append.initial.count, in: controller)
+            XCTAssertGreaterThanOrEqual(firstAdded?.minY ?? 0, bottom - 0.5, "足した項目がすべて見えていません (\(append.name))")
+        }
+    }
+
+    // 短い状態から 1 件ずつ増える一覧は、画面からあふれた回もその後も末尾を追い続ける。
+    func test全体が収まる一覧へ1件ずつ足すとあふれた後も末尾を追い続ける() async {
+        var append = ShortListAppend(name: "1 件ずつ", initial: Array(repeating: 100, count: 7), added: [])
+        let (controller, window) = await showShortList(append)
+        defer { window.isHidden = true }
+        for _ in 0..<4 {
+            append.added.append(100)
+            controller.update(configuration: makeConfiguration(append, updated: true))
+            await KsPagingTestSupport.waitForItems(append.updated.count, in: controller)
+            await KsPagingTestSupport.settleLayout(controller)
+            XCTAssertEqual(
+                controller.collectionView.contentOffset.y,
+                KsPagingTestSupport.bottomOffset(in: controller),
+                accuracy: 0.5,
+                "\(append.updated.count) 件で末尾を追っていません"
+            )
+        }
+        XCTAssertGreaterThan(controller.collectionView.contentOffset.y, 200, "前提: 画面からあふれた後も足している")
+    }
+
+    // 先頭と末尾へ同時に入ったときは先頭を優先する。
+    func test全体が収まる一覧の両端へ同時に足すと先頭に留まる() async {
+        let append = ShortListAppend(
+            name: "両端", initial: Array(repeating: 100, count: 7), added: [100, 100], prepended: [100]
+        )
+        let (controller, window) = await showShortList(append)
+        defer { window.isHidden = true }
+        controller.update(configuration: makeConfiguration(append, updated: true))
+        await KsPagingTestSupport.waitForItems(append.updated.count, in: controller)
+        await KsPagingTestSupport.settleLayout(controller)
+        XCTAssertEqual(
+            controller.collectionView.contentOffset.y,
+            -controller.collectionView.adjustedContentInset.top,
+            accuracy: 0.5
+        )
+    }
+
+    // 先頭のままになる追加でも、一緒に出した末尾への命令で末尾を見せられる。
+    func test1画面を超えて足した後の末尾への命令は新しい末尾に着く() async {
+        let append = ShortListAppend(name: "命令", initial: [180], added: Array(repeating: 78, count: 50))
+        let (controller, window) = await showShortList(append)
+        defer { window.isHidden = true }
+        let scrollController = KsScrollController()
+        var configuration = makeConfiguration(append, updated: true)
+        configuration.scrollController = scrollController
+        controller.update(configuration: configuration)
+        scrollController.scrollToEnd(animated: false)
+        // 命令は、差し替えの動きが終わってから実行される。
+        await KsPagingTestSupport.waitUntil("末尾", value: {
+            (controller.collectionView.contentOffset.y, KsPagingTestSupport.bottomOffset(in: controller))
+        }) { $0.0 > 1_000 && abs($0.0 - $0.1) < 1 }
+    }
+
+    // ルートのフッターだけを付けた 0 件の一覧に項目が届いても、先頭から見せる。
+    func testフッターだけの0件の一覧に項目が届くと先頭から見せる() async {
+        let append = ShortListAppend(name: "0 件", initial: [], added: Array(repeating: 78, count: 50), footer: true)
+        let (controller, window) = await showShortList(append)
+        defer { window.isHidden = true }
+        controller.update(configuration: makeConfiguration(append, updated: true))
+        await KsPagingTestSupport.waitForItems(append.updated.count, in: controller)
+        await KsPagingTestSupport.settleLayout(controller)
+        XCTAssertEqual(
+            controller.collectionView.contentOffset.y,
+            -controller.collectionView.adjustedContentInset.top,
+            accuracy: 0.5
+        )
+    }
+
     // MARK: - 部品
+
+    // 短い一覧への追加。数は行の高さ。
+    private struct ShortListAppend {
+        let name: String
+        var initial: [CGFloat]
+        var added: [CGFloat]
+        var prepended: [CGFloat] = []
+        // 差し替えで無くなる、始めの項目の後ろの件数。
+        var removedCount = 0
+        // 差し替えで、始めの項目の並びも逆にするか。
+        var reversesInitial = false
+        var layout = KsCollectionLayout.list
+        // 足した項目を新しいグループにするか。false ならグループを宣言しない。
+        var addsGroup = false
+        var pagingState: KsPagingState?
+        var footer = false
+
+        // 始めの項目は 0 から、足した項目は 1,000 から、先頭に足した項目は 2,000 からの番号にする。
+        var initialRows: [Int] { initial.indices.map { $0 } }
+        var updated: [Int] {
+            let kept = Array(initialRows.dropLast(removedCount))
+            return prepended.indices.map { 2_000 + $0 } + (reversesInitial ? kept.reversed() : kept)
+                + added.indices.map { 1_000 + $0 }
+        }
+
+        func height(of id: Int) -> CGFloat {
+            switch id {
+            case 2_000...: prepended[id - 2_000]
+            case 1_000...: added[id - 1_000]
+            default: initial[id]
+            }
+        }
+
+        static let overflowing = [
+            ShortListAppend(name: "list", initial: [180], added: Array(repeating: 78, count: 50)),
+            ShortListAppend(
+                name: "グリッド", initial: [180, 180], added: Array(repeating: 78, count: 50), layout: .grid(columns: .fixed(2))
+            ),
+            ShortListAppend(name: "新しいグループ", initial: [180], added: Array(repeating: 78, count: 50), addsGroup: true),
+            ShortListAppend(name: "フッター", initial: [180], added: Array(repeating: 78, count: 50), footer: true),
+            ShortListAppend(name: "終端の後", initial: [180], added: Array(repeating: 78, count: 50), pagingState: .endReached),
+            ShortListAppend(name: "1 件を残す", initial: [180, 180], added: Array(repeating: 78, count: 50), removedCount: 1),
+            ShortListAppend(
+                name: "並び順も変わる", initial: [180, 180], added: Array(repeating: 78, count: 50), reversesInitial: true
+            ),
+            ShortListAppend(name: "ちょうど 1 画面の一覧", initial: [844], added: Array(repeating: 78, count: 50)),
+            ShortListAppend(name: "前からある行より高い行", initial: [44], added: Array(repeating: 200, count: 8)),
+            ShortListAppend(name: "1 画面より高い 1 件", initial: [100, 100], added: [1_300]),
+        ]
+
+        static let fitting = [
+            ShortListAppend(name: "list", initial: Array(repeating: 100, count: 7), added: Array(repeating: 100, count: 4)),
+            ShortListAppend(
+                name: "グリッド", initial: Array(repeating: 100, count: 14), added: Array(repeating: 100, count: 8),
+                layout: .grid(columns: .fixed(2))
+            ),
+            ShortListAppend(
+                name: "新しいグループ", initial: Array(repeating: 100, count: 7), added: Array(repeating: 100, count: 4), addsGroup: true
+            ),
+            ShortListAppend(
+                name: "フッター", initial: Array(repeating: 100, count: 7), added: Array(repeating: 100, count: 4), footer: true
+            ),
+            ShortListAppend(
+                name: "終端の後", initial: Array(repeating: 100, count: 7), added: Array(repeating: 100, count: 4), pagingState: .endReached
+            ),
+            ShortListAppend(name: "前からある行より低い行", initial: [600], added: Array(repeating: 50, count: 8)),
+        ]
+    }
+
+    private func showShortList(_ append: ShortListAppend) async -> (KsCollectionViewController<KsPagingRow>, UIWindow) {
+        let controller = KsCollectionViewController(configuration: makeConfiguration(append, updated: false))
+        let window = show(controller)
+        await KsPagingTestSupport.waitForItems(append.initial.count, in: controller)
+        await KsPagingTestSupport.settleLayout(controller)
+        XCTAssertLessThan(KsPagingTestSupport.bottomOffset(in: controller), 1, "前提: 全体が収まる (\(append.name))")
+        return (controller, window)
+    }
+
+    private func makeConfiguration(_ append: ShortListAppend, updated: Bool) -> KsCollectionConfiguration<KsPagingRow> {
+        let rows = (updated ? append.updated : append.initialRows).map { KsPagingRow(id: $0, group: $0 / 1_000) }
+        var view = KsCollectionView(rows, layout: append.layout) { row in
+            KsPagingFixedView(text: "\(row.id)", height: append.height(of: row.id))
+        }
+        if append.addsGroup {
+            view = view.groups(by: \.group) { group, _ in FixedHeightView(text: "\(group)", height: 30) }
+        }
+        if let state = append.pagingState {
+            view = view.paging(state) {}
+        }
+        if append.footer {
+            view = view.footer { FixedHeightView(text: "フッター", height: 50) }
+        }
+        return view.configuration
+    }
 
     // 末尾への挿入と同じ更新で起きる変化。高さが推定に戻るか、初めて測られるものを並べる。
     private struct EndChange {
