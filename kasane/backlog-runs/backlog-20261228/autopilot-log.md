@@ -13,4 +13,9 @@
 - 2026-12-28 ios-self-sizing-layout-loop [観測] 既存のテストを守りと呼ぶ前に、直しの部分ごと (上端・下端) に外して落ちるかを確かめる。上下をまとめて外したため下端の抜けに気づけず、独立レビューで見つかった — 根拠: 担当の報告 / 覆すコスト: — / 記録: review-001.md
 - 2026-12-28 ios-self-sizing-layout-loop [点検] 所要 18 分 (最長のワーカー: 独立レビュー 2 分)。review-002.md は APPROVED (001 の Minor 2・Suggestion 2 はすべて反映)、verify は対象外 (S 級)。テストの件数は増えていない。記録の iOS 26.0.1 はこの機械に無く 26.0 で確かめた。実機と手のスクロールは確かめていない — 根拠: — / 覆すコスト: — / 記録: —
 - 2026-12-28 ios-self-sizing-layout-loop [点検] 統合確認の 1 回目 (4 系統の合計 8 分 37 秒) で、iOS 本体の `KsScrollCommandTests` の「アニメーションつきの命令は一方向に動いて余白の内側に着地する」1 件が落ちた (動きの途中の位置を拾えた数が 5 で、6 以上が要る)。ほかの 3 系統は全件成功。変更はテストの表明 1 つと記録だけで、このテストの対象に触れていない。別のリポジトリの自動実行のビルドが重なっていたため、担当に戻さず、負荷を待って iOS 本体の全件を流し直す — 根拠: 委任状の統合確認 / 覆すコスト: — / 記録: —
-- 2026-12-28 ios-self-sizing-layout-loop [点検] 統合確認 OK 9120307 (2 回目の iOS 本体とあわせた 4 系統の合計は下の行。1 回目は iOS 本体 1 件が落ち、負荷を待って全件を流し直して 660 件すべて成功。iOS Sample 48・Android 本体 552・Android Sample 164 件、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-self-sizing-layout-loop [点検] 統合確認 OK 9120307 (4 系統の合計 8 分 27 秒 / 上限 10 分。1 回目は iOS 本体 1 件が落ち、負荷を待って全件を流し直して 660 件すべて成功。iOS Sample 48・Android 本体 552・Android Sample 164 件、失敗 0) — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-self-sizing-layout-loop [起動] 蒸留担当 — 根拠: — / 覆すコスト: — / 記録: —
+- 2026-12-28 ios-self-sizing-layout-loop [見送り] 今のコードから上書きを外しても落ちない (高さは揺れる) 理由は分かっていないため、長命の文書には書かず、archive の exploration.md に残した — 根拠: 蒸留担当の判断 / 覆すコスト: 低 / 記録: archive の exploration.md
+- 2026-12-28 ios-self-sizing-layout-loop [見送り] `kasane/concepts/ios/architecture/collection-engine.md` の分割 (提案)。散文が約 20,600 字で、分割を検討する目安の 10,000 字を超えている (この変更より前から) — 根拠: 蒸留担当の提案 / 覆すコスト: 低 / 記録: —
+- 2026-12-28 ios-self-sizing-layout-loop [観測] 昇格待ちの教訓: `fix-motion-defects-with-numeric-ab-on-device` (5 回)・`measure-the-reported-appearance-not-a-proxy` (4 回)。どちらもこの変更の前から — 根拠: 蒸留担当の報告 / 覆すコスト: — / 記録: kasane/lessons/inbox
+- 2026-12-28 ios-self-sizing-layout-loop [点検] 蒸留 OK c9bd6fb。概念の文書 1 枚を更新、ADR は無し — 根拠: — / 覆すコスト: — / 記録: archive

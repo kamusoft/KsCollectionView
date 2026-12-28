@@ -9,4 +9,4 @@
 | ios-rows-overlap-on-append-with-padding-change | 未着手 | — | — | |
 | ios-prefetched-cell-content-refresh | 未着手 | — | — | |
 | ios-release-build-concurrency-warnings | 未着手 | — | — | |
-| ios-self-sizing-layout-loop | 蒸留中 | `autopilot/backlog-20261228--ios-self-sizing-layout-loop` | `9120307` | 今は起きない。原因は、安全領域に重なった行の高さに安全領域の分が入り、測るたびに変わっていたことで、2026-09-26 の変更で解消していた。守りのテストに下端の確認を足した |
+| ios-self-sizing-layout-loop | 完了 | `autopilot/backlog-20261228--ios-self-sizing-layout-loop` | `9120307` | 今は起きない。原因は、安全領域に重なった行の高さに安全領域の分が入り、測るたびに変わっていたことで、2026-09-26 の変更で解消していた。守りのテストに下端の確認を足した |
