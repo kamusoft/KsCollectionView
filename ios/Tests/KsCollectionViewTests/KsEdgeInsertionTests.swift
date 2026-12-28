@@ -118,23 +118,17 @@ final class KsEdgeInsertionTests: XCTestCase {
             await KsPagingTestSupport.waitForItems(rows.count, in: controller)
             await KsPagingTestSupport.scrollToBottom(controller)
             let collectionView = controller.collectionView!
-            let offset = collectionView.contentOffset.y
+            let previousPositions = Dictionary(uniqueKeysWithValues: drawnSpans(in: collectionView).map { ($0.offset, $0.minY) })
             let previousCells = Set(collectionView.visibleCells)
 
             rows += (50..<(50 + change.addedCount)).map { KsPagingRow(id: $0) }
             controller.update(configuration: makeConfiguration(rows: rows, change: change, updated: true))
-            let landed = collectionView.contentOffset.y
             XCTAssertEqual(
-                landed,
+                collectionView.contentOffset.y,
                 KsPagingTestSupport.bottomOffset(in: controller),
                 accuracy: 0.5,
                 "更新の中で新しい末尾に合っていません (\(change.name))"
             )
-            // 動きの出発点は更新の前の位置で、表示位置が動いた分はすべてアニメーションになる。飛ぶと足りなくなる。
-            let animatedDistance = animationStarts(of: collectionView, keyPath: "bounds.origin")
-                .map(\.cgPointValue.y)
-                .reduce(0, +)
-            XCTAssertEqual(-animatedDistance, landed - offset, accuracy: 0.5, "表示位置が飛んでいます (\(change.name))")
             // 新しいセルの中身と区切り線は、大きさ 0 から広がらず、初めから置き場にある。
             let growingParts = collectionView.visibleCells
                 .filter { !previousCells.contains($0) }
@@ -158,9 +152,13 @@ final class KsEdgeInsertionTests: XCTestCase {
             } else {
                 XCTFail("表示範囲に収まる行がありません (\(change.name))")
             }
-            // 前からある行は、動きの始めにも重ならない。
+            // 前からある行は、更新の前に見えていた所から動き始める。足した行も含めて、行どうしは動きの始めにも重ならない。
             CATransaction.flush()
-            let spans = drawnSpans(in: collectionView).filter { $0.offset < 50 }
+            let spans = drawnSpans(in: collectionView)
+            for span in spans {
+                guard let previous = previousPositions[span.offset] else { continue }
+                XCTAssertEqual(span.minY, previous, accuracy: 4, "\(span.offset) 番の行が飛んでいます (\(change.name))")
+            }
             for (upper, lower) in zip(spans, spans.dropFirst()) {
                 XCTAssertLessThan(upper.maxY - lower.minY, 2, "\(upper.offset) 番と \(lower.offset) 番の行が重なっています (\(change.name))")
             }
@@ -177,6 +175,78 @@ final class KsEdgeInsertionTests: XCTestCase {
                 "末尾に留まっていません (\(change.name))"
             )
         }
+    }
+
+    // adaptive の列数は余白でも変わる。列数が変わると塊の件数も変わりうるが、末尾への挿入で末尾に留まるのは同じ。
+    // 列数は、左右の安全領域を除いた幅で決まる。安全領域の分も数えると、この条件では列数が変わらないように見える。
+    func test余白で列数が変わる更新でも末尾への挿入は新しい末尾に着く() async {
+        func configuration(count: Int, sidePadding: CGFloat) -> KsCollectionConfiguration<KsPagingRow> {
+            KsCollectionView(
+                (0..<count).map { KsPagingRow(id: $0) },
+                layout: .grid(columns: .adaptive(minItemWidth: 100)),
+                contentPadding: EdgeInsets(top: 0, leading: sidePadding, bottom: 0, trailing: sidePadding)
+            ) { row in
+                KsPagingFixedView(text: "\(row.id)", height: Self.rowHeight)
+            }
+            .configuration
+        }
+        let controller = KsCollectionViewController(configuration: configuration(count: 60, sidePadding: 0))
+        controller.additionalSafeAreaInsets = UIEdgeInsets(top: 0, left: 40, bottom: 0, right: 40)
+        let window = show(controller)
+        defer { window.isHidden = true }
+        await KsPagingTestSupport.waitForItems(60, in: controller)
+        await KsPagingTestSupport.scrollToBottom(controller)
+
+        controller.update(configuration: configuration(count: 63, sidePadding: 30))
+        await KsPagingTestSupport.waitForItems(63, in: controller)
+        await KsPagingTestSupport.settleLayout(controller)
+
+        XCTAssertEqual(
+            controller.collectionView.contentOffset.y,
+            KsPagingTestSupport.bottomOffset(in: controller),
+            accuracy: 3,
+            "末尾に留まっていません"
+        )
+    }
+
+    // 余白の変化で画面へ近づく行も、同じ更新で消えるなら、新しいテンプレートで作らない。新しい状態を項目の ID で引く
+    // テンプレートは、消えた項目を扱えない。
+    func test余白と項目の削除が重なる末尾への挿入では消える項目でテンプレートを呼ばない() async {
+        func configuration(
+            ids: [Int],
+            bottomPadding: CGFloat,
+            onTemplate: @escaping (Int) -> Void
+        ) -> KsCollectionConfiguration<KsPagingRow> {
+            KsCollectionView(
+                ids.map { KsPagingRow(id: $0) },
+                contentPadding: EdgeInsets(top: 0, leading: 0, bottom: bottomPadding, trailing: 0)
+            ) { row in
+                let _ = onTemplate(row.id)
+                KsPagingFixedView(text: "\(row.id)", height: Self.rowHeight)
+            }
+            .configuration
+        }
+        let controller = KsCollectionViewController(
+            configuration: configuration(ids: Array(0..<50), bottomPadding: 300, onTemplate: { _ in })
+        )
+        let window = show(controller)
+        defer { window.isHidden = true }
+        await KsPagingTestSupport.waitForItems(50, in: controller)
+        await KsPagingTestSupport.scrollToBottom(controller)
+        let firstVisible = controller.collectionView.indexPathsForVisibleItems.map(\.item).min() ?? 0
+        let removed = (firstVisible - 5)..<firstVisible
+
+        var calledIDs: Set<Int> = []
+        controller.update(
+            configuration: configuration(
+                ids: (0..<53).filter { !removed.contains($0) },
+                bottomPadding: 0,
+                onTemplate: { calledIDs.insert($0) }
+            )
+        )
+
+        XCTAssertFalse(calledIDs.isEmpty, "前提: 新しいテンプレートで行を作っている")
+        XCTAssertTrue(calledIDs.isDisjoint(with: removed), "消える項目でテンプレートを呼びました: \(calledIDs.intersection(removed).sorted())")
     }
 
     // 端を表示していないときの末尾への挿入は、表示範囲を動かさない (既定の位置の保ち方のまま)。
@@ -450,7 +520,16 @@ final class KsEdgeInsertionTests: XCTestCase {
             EndChange(name: "利用者のフッターの高さ", paging: false, footerHeight: (40, 160)),
             EndChange(name: "不揃いな行を多く足す", unevenRows: true, addedCount: 30),
             EndChange(name: "不揃いな行・下の余白・行間", unevenRows: true, addedCount: 3, bottomPadding: (50, 120), rowSpacing: (0, 6)),
+            EndChange(name: "行間を狭める", paging: false, rowSpacing: (6, 0)),
             EndChange(name: "固定した見出し・不揃いな行", paging: false, unevenRows: true, addedCount: 3, pinnedHeader: true),
+            EndChange(
+                name: "固定した見出し・不揃いな行・下の余白を狭める",
+                paging: false,
+                unevenRows: true,
+                addedCount: 3,
+                bottomPadding: (120, 50),
+                pinnedHeader: true
+            ),
         ]
     }
 
@@ -556,13 +635,12 @@ final class KsEdgeInsertionTests: XCTestCase {
         XCTAssertGreaterThan(movingFrameCount, 0, "前提: 表示位置が動いている間に測っている")
     }
 
-    // 描かれている行の上端と下端 (画面の上端から) を、配列の順に返す。透明な行は除く。
+    // 描かれている行の上端と下端 (画面の上端から) を、配列の順に返す。現れる途中の透明な行も含める。
     private func drawnSpans(in collectionView: UICollectionView) -> [(offset: Int, minY: CGFloat, maxY: CGFloat)] {
         let top = (collectionView.layer.presentation() ?? collectionView.layer).bounds.minY
         return collectionView.visibleCells.compactMap { cell in
             let layer = cell.layer.presentation() ?? cell.layer
             guard
-                layer.opacity > 0.01,
                 layer.frame.maxY > top, layer.frame.minY < top + collectionView.bounds.height,
                 let indexPath = collectionView.indexPath(for: cell),
                 let offset = ksItemOffset(for: indexPath, in: collectionView)

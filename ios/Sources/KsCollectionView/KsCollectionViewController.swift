@@ -56,6 +56,8 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // 直近のレイアウトパスで解決した列数。列数が表示領域の幅で決まる layout では、塊の件数を
     // この値の倍数に合わせる。レイアウトを 1 度も解いていない間は未解決 (nil) とする。
     private var resolvedColumnCount: Int?
+    // 直近のレイアウトパスで受け取った表示領域の大きさ。左右の安全領域に重なる分は除かれている。
+    private var resolvedContainerSize: CGSize?
     // 表示領域の大きさが変わる直前に控えた列数と、そのとき控えた位置の世代。変化の後に解けた
     // 列数と突き合わせて、列数が変わったときだけ控えた位置を戻す。世代を併せて持つのは、
     // 控えた位置が別の経路のものへ差し替わっていないことを確かめてから捨てるためである。
@@ -141,8 +143,8 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     private(set) var rootSupplementaryRemeasureCount = 0
     // 中身の高さの変化に合わせて、グループの見出しの枠を測り直させた回数。塊に割れたグループでは 1 つと数える。
     private(set) var groupHeaderRemeasureCount = 0
-    // 更新の最初に、ルートのヘッダーか見出しの高さを確定させている間か。
-    private var isSettlingHeaders = false
+    // 差分の適用より先に、見出しなどの高さか、レイアウトの変化を確定させている間か。
+    private var isSettlingBeforeApply = false
     // 見出しの高さを確定させている間に作る見出しの、次の構成と配列での中身。セクションの番号で引く。次の配列に
     // 無いグループでは nil を返し、前の中身のまま残させる。
     private var settlingGroupHeaderContent: ((Int) -> AnyView?)?
@@ -353,6 +355,20 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         if layoutChanged {
             captureAnchor(keepsContentTop: true)
         }
+        // 余白・行間などのレイアウトの変化が末尾への挿入と同時に届く更新では、レイアウトの変化を先に確定させる。
+        // 画面の上での行の位置は、レイアウトが解き直される前に控える。
+        let precedingPagingState = configuration.paging != nil ? previousPaging?.state : nil
+        let paddingChanged = previousPadding != configuration.contentPadding
+        let changesLayoutWhileAppending = (layoutChanged || supplementaryStructureChanged || groupHeaderLayoutChanged)
+            && !layoutKindChanged && !groupingDeclarationChanged
+            && appendsAtKeptBottom(
+                configuration,
+                precedingPagingState: precedingPagingState,
+                wasAtContentTop: wasAtContentTop,
+                wasAtContentBottom: wasAtContentBottom
+            )
+        let previousRowPositions = changesLayoutWhileAppending ? visibleRowPositions() : []
+        let settlesLayoutBeforeAppending = !previousRowPositions.isEmpty
 
         self.configuration = configuration
         syncReorderInteraction()
@@ -389,6 +405,12 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
 
         // 0 件の表示の場所は、差分の適用と同じアニメーションでフッターが動くよう、適用の前に新しい構成に合わせる。
         updatePagingPlaceholder()
+        let rowShifts = settlesLayoutBeforeAppending
+            ? settleLayoutBeforeAppending(
+                keeping: previousRowPositions,
+                rebuildsRootSupplementaryViews: paddingChanged
+            )
+            : [:]
         apply(
             items: configuration.items,
             animatingDifferences: true,
@@ -396,13 +418,13 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             rebuildingVisibleCellContentOnEqualItems: rebuildsVisibleCellContent,
             rebuildingSurvivingVisibleCellContent: observedValueChanged,
             regroupingSections: groupingDeclarationChanged || groupValueSourceChanged,
-            precedingPagingState: configuration.paging != nil ? previousPaging?.state : nil,
+            precedingPagingState: precedingPagingState,
             wasAtContentTop: wasAtContentTop,
             wasAtContentBottom: wasAtContentBottom
         )
         // 上下の内側余白はルートのヘッダー / フッターの枠の中に入る。余白が変わったら、見えている枠を新しい余白で
-        // 測り直させる。変わらない更新では作り直さない。
-        if previousPadding != configuration.contentPadding {
+        // 測り直させる。変わらない更新と、差分の適用より先に済ませた更新では作り直さない。
+        if paddingChanged, !settlesLayoutBeforeAppending {
             rebuildVisibleRootSupplementaryViews(ofKinds: [KsSupplementaryKind.rootHeader, KsSupplementaryKind.rootFooter])
         }
         invalidatePagingFooterIfNeeded()
@@ -413,7 +435,8 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             remeasureVisibleGroupHeadersIfNeeded()
         }
         layoutPagingPlaceholder()
-        settleContentBottomIfKept()
+        settleContentBottomIfKept(hidingRowsAbove: !settlesLayoutBeforeAppending)
+        animateRowShifts(rowShifts)
         // 取り直しの結果で先頭を表示した更新では、前の位置に戻さない (core/ADR-0021)。
         // 命令のスクロールの途中では、命令の行き先に任せる。
         if !showedContentTopInUpdate, !isCommandScrolling {
@@ -1002,8 +1025,8 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         let change = resizeVisibleRootSupplementaryViews(ofKind: KsSupplementaryKind.rootHeader)
         guard change != 0 else { return false }
         // 前の構成のままのレイアウトで次ページ要求を判定しない。判定は更新の最後に行う。
-        isSettlingHeaders = true
-        defer { isSettlingHeaders = false }
+        isSettlingBeforeApply = true
+        defer { isSettlingBeforeApply = false }
         collectionView.layoutIfNeeded()
         if change < 0, wasAtContentBottom {
             returnToContentBottomIfBeyond()
@@ -1107,9 +1130,9 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             let items = Array(nextItems[nextGroup.itemRange])
             return items.first.map { header($0, items) }
         }
-        isSettlingHeaders = true
+        isSettlingBeforeApply = true
         defer {
-            isSettlingHeaders = false
+            isSettlingBeforeApply = false
             settlingGroupHeaderContent = nil
         }
         var shrank = false
@@ -1666,6 +1689,155 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         }
     }
 
+    // 次の構成への更新で、末尾に項目が入り、表示範囲を末尾に留めることになるか。前の配列のまま次の構成の
+    // レイアウトを確定させてよい更新だけを対象にし、次のものは除く。
+    //
+    // - 動かして見せない差し替えと、列数が変わる更新。行の組み合わせが変わり、塊の件数も変わりうる
+    // - 項目が消える更新と、前の項目のテンプレートが次の構成に無い更新。前の配列の項目を次の構成で描くことに
+    //   なるが、新しい状態を項目の ID で引く中身は、消えた項目を扱えない
+    private func appendsAtKeptBottom(
+        _ next: KsCollectionConfiguration<Item>,
+        precedingPagingState: KsPagingState?,
+        wasAtContentTop: Bool,
+        wasAtContentBottom: Bool
+    ) -> Bool {
+        guard
+            wasAtContentBottom,
+            !isCommandScrolling,
+            !appliedIdentifiers.isEmpty,
+            currentChunkSize() == appliedChunkSize,
+            columnCount(for: next) == resolvedColumnCount,
+            let last = next.items.last,
+            itemsByID[next.id(last)] == nil,
+            itemsByID.values.allSatisfy({ next.registry.contains(next.templateKey($0)) })
+        else {
+            return false
+        }
+        let nextIdentifiers = next.items.map { KsItemIdentifier(next.id($0)) }
+        guard Set(nextIdentifiers).isSuperset(of: appliedIdentifiers) else { return false }
+        return edgeToKeep(
+            previous: appliedIdentifiers,
+            next: nextIdentifiers,
+            precedingPagingState: precedingPagingState,
+            wasAtContentTop: wasAtContentTop,
+            wasAtContentBottom: wasAtContentBottom
+        ) == .bottom
+    }
+
+    // 次の構成の列数。レイアウトを解かずに、直近のレイアウトパスが受け取った表示領域の大きさから求める。
+    private func columnCount(for next: KsCollectionConfiguration<Item>) -> Int? {
+        guard case let .grid(columns) = next.layout.kind else { return 1 }
+        return resolvedContainerSize.map {
+            KsLayoutMetrics.columnCount(
+                for: columns,
+                containerSize: $0,
+                horizontalPadding: next.contentPadding.leading + next.contentPadding.trailing,
+                columnSpacing: next.layout.columnSpacing
+            )
+        }
+    }
+
+    // 表示範囲に見えている項目と、その上端の、表示範囲の上端からの距離。並びの順。
+    private func visibleRowPositions() -> [(identifier: KsItemIdentifier, position: CGFloat)] {
+        let bounds = collectionView.bounds
+        return collectionView.indexPathsForVisibleItems.sorted().compactMap { indexPath in
+            guard
+                let frame = collectionView.cellForItem(at: indexPath)?.frame, frame.intersects(bounds),
+                let identifier = dataSource.itemIdentifier(for: indexPath)
+            else {
+                return nil
+            }
+            return (identifier, frame.minY - bounds.minY)
+        }
+    }
+
+    // 余白や行間の変化を、末尾への挿入より先に、前の配列のまま確定させる。前からある行が、確定の前に見えていた
+    // 位置から動いた距離 (前の位置 − 今の位置) を返す。
+    //
+    // 余白や行間が変わるとレイアウト全体が解き直され、測った行の高さが推定に戻る。そのまま差分を適用すると、UIKit は
+    // 推定の高さで並べた位置を動きの出発点にするため、行が見えていた所から離れた位置に現れ、動きの間、重なって見える。
+    //
+    // 動かさずに確定させてから、先頭に見えていた行が元の位置に見える表示位置へ戻す。末尾への移動は、余白の変化の分も
+    // 含めて、差分の適用の 1 つの動きになる (core/ADR-0018)。一度末尾に合わせるのは、動きの間に見える行の高さを、
+    // 出発点と行き先の両方で確定させるため。
+    private func settleLayoutBeforeAppending(
+        keeping previous: [(identifier: KsItemIdentifier, position: CGFloat)],
+        rebuildsRootSupplementaryViews: Bool
+    ) -> [KsItemIdentifier: CGFloat] {
+        guard let leading = previous.first else { return [:] }
+        // 前の配列のままの配置で次ページ要求を判定しない。判定は更新の最後に行う。
+        isSettlingBeforeApply = true
+        defer { isSettlingBeforeApply = false }
+        // 前の配列の行が新しく見えることもあるため、今の構成のキーでのセル登録を先に用意する。
+        itemsByID.values.forEach { _ = registration(for: configuration.templateKey($0)) }
+        UIView.performWithoutAnimation {
+            if rebuildsRootSupplementaryViews {
+                rebuildVisibleRootSupplementaryViews(ofKinds: [KsSupplementaryKind.rootHeader, KsSupplementaryKind.rootFooter])
+            }
+            settle(at: .contentBottom)
+            // 上の行の高さが決まると位置がずれるため、合うまでくり返す。
+            for _ in 0..<8 {
+                guard
+                    let position = itemPosition(of: leading.identifier),
+                    abs(position - leading.position) >= 0.5
+                else {
+                    break
+                }
+                collectionView.contentOffset.y += position - leading.position
+                collectionView.layoutIfNeeded()
+            }
+        }
+        var shifts: [KsItemIdentifier: CGFloat] = [:]
+        for (identifier, position) in previous {
+            shifts[identifier] = itemPosition(of: identifier).map { position - $0 }
+        }
+        return shifts
+    }
+
+    // 差分の適用より先に確定させた行間の変化を、前の位置からの動きにして見せる。余白だけの変化ではずれが無い。
+    //
+    // 新しく見えた行と見出し・フッターは、すぐ上の行 (無ければすぐ下の行) と一緒に動かし、重ならないようにする。
+    // 固定中の見出しは止まる位置に置いたままにする。
+    private func animateRowShifts(_ shifts: [KsItemIdentifier: CGFloat]) {
+        guard UIView.areAnimationsEnabled, shifts.values.contains(where: { abs($0) >= 0.5 }) else { return }
+        func shift(of key: [AnyHashable]) -> CGFloat? {
+            guard key.first == AnyHashable(""), let indexPath = key.last as? IndexPath else { return nil }
+            return dataSource.itemIdentifier(for: indexPath).flatMap { shifts[$0] }
+        }
+        let pinnedTop = pinsGroupHeaders ? compositionalLayout?.pinnedGroupHeaderTop(in: collectionView) : nil
+        let views = visibleHostingViews().sorted { $0.value.frame.minY < $1.value.frame.minY }
+        guard var current = views.lazy.compactMap({ shift(of: $0.key) }).first else { return }
+        for (key, view) in views {
+            if let pinnedTop, key.first == AnyHashable(KsSupplementaryKind.groupHeader),
+               abs(view.frame.minY - pinnedTop) < 0.5 {
+                continue
+            }
+            current = shift(of: key) ?? current
+            view.layer.add(shiftAnimation(from: current), forKey: nil)
+        }
+    }
+
+    // ビューを縦にずらした所から今の位置へ動かす。末尾への移動と打ち消し合う間に行が行き来しないよう、表示位置に
+    // 付いた動きと同じ速さで動かす (iOS 27 の差分の適用は、標準のアニメーションと長さも加速も違う)。
+    private func shiftAnimation(from shift: CGFloat) -> CAAnimation {
+        let layer = collectionView.layer
+        let scroll = (layer.animationKeys() ?? []).lazy
+            .compactMap { layer.animation(forKey: $0) as? CABasicAnimation }
+            .first { $0.keyPath == "bounds.origin" }
+        let animation = scroll?.copy() as? CABasicAnimation ?? CABasicAnimation()
+        if scroll == nil {
+            animation.duration = 0.3
+            animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        }
+        animation.delegate = nil
+        animation.beginTime = 0
+        animation.keyPath = "position.y"
+        animation.isAdditive = true
+        animation.fromValue = shift
+        animation.toValue = 0
+        return animation
+    }
+
     // 末尾に留めた差し替えで、表示位置を、フッターと新しく見える行の高さが決まった後の末尾に合わせる。
     //
     // 差分の適用の中で合わせる末尾 (`KsCompositionalLayout.finalizeCollectionViewUpdates()`) は、まだ測っていない
@@ -1674,7 +1846,10 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
     // 差分のアニメーションが始まる前に、同じ更新の中で合わせる。動きは差分のアニメーションに足し合わされ、
     // 1 つの動きに見える (core/ADR-0018)。高さが決まって行がずれる分も一緒に動かすよう、レイアウトの確定も
     // アニメーションの中で行う。
-    private func settleContentBottomIfKept() {
+    //
+    // - Parameter hidingRowsAbove: 合わせる間に表示範囲の上へ載った行を、動きの間は見せないか。レイアウトの変化を
+    //   差分の適用より先に確定させた更新では重ならないので、隠さない
+    private func settleContentBottomIfKept(hidingRowsAbove: Bool) {
         guard keptContentBottomInUpdate else { return }
         keptContentBottomInUpdate = false
         // 載せたばかりでまだ置かれていない中身は、先に今の枠へ動かさずに置く。
@@ -1692,8 +1867,8 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             ([view] + view.subviews).forEach { $0.layer.removeAllAnimations() }
             // UIKit は動きの出発点の範囲にもセルを用意する。前から見えている行より前の行は、行間などが変わると、
             // まだ前の位置から動いている行に重なるため、動きの間は見せない。
-            if let firstPreviousItem, let indexPath = key.last as? IndexPath, indexPath < firstPreviousItem,
-               isAboveVisibleRect(view.frame) {
+            if hidingRowsAbove, let firstPreviousItem, let indexPath = key.last as? IndexPath,
+               indexPath < firstPreviousItem, isAboveVisibleRect(view.frame) {
                 view.layer.add(Self.hidingAnimation(duration: duration), forKey: nil)
             }
         }
@@ -1891,6 +2066,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             )
         }
         resolvedColumnCount = columnCount
+        resolvedContainerSize = environment.container.effectiveContentSize
 
         let itemSize = NSCollectionLayoutSize(
             widthDimension: .fractionalWidth(1 / CGFloat(columnCount)),
@@ -2881,7 +3057,7 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
             hasAppliedSnapshot,
             !isApplyingSnapshot,
             !isReorderDragging,
-            !isSettlingHeaders,
+            !isSettlingBeforeApply,
             collectionView.window != nil
         else {
             return
