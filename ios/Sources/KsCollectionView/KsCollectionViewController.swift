@@ -1458,36 +1458,43 @@ internal final class KsCollectionViewController<Item: Equatable>: UICollectionVi
         return .top
     }
 
-    // 末尾に足した分の縦の長さが、一覧の枠の高さに収まるか。前からある最後の項目の下端から、足した最後の項目の
-    // 下端までを数える。
+    // 末尾に足した分の縦の長さが、一覧の枠の高さに収まるか。前からある最後の行の下端から、足した最後の行の下端
+    // までを数える。
     //
-    // この時点で測られているのは、先頭を表示したままで見える項目だけである。残りの行は推定の高さで置かれていて、
-    // 推定は前からある項目の高さに引きずられるため、足した項目のうち測られたものの平均の高さに置き換えて数える。
+    // この時点で測られているのは、先頭を表示したままで見える行だけである。残りの行は推定の高さで置かれていて、推定は
+    // 前からある行の高さに引きずられるため、足した行のうち測られたものの平均の高さに置き換えて数える。
     private func appendedItemsFitViewport(from start: Int) -> Bool {
-        let count = appliedIdentifiers.count
-        let previousBottom = start > 0 ? itemFrame(atOffset: start - 1)?.maxY : nil
+        // 行はグループごとに行頭から始まる。
+        let columnCount = max(1, resolvedColumnCount ?? 1)
+        let rows = appliedChunkTable.groups
+            .filter { $0.itemRange.upperBound >= start }
+            .flatMap { group in
+                stride(from: group.itemRange.lowerBound, to: group.itemRange.upperBound, by: columnCount)
+                    .map { $0..<min($0 + columnCount, group.itemRange.upperBound) }
+            }
+        let appendedRows = rows.filter { $0.lowerBound >= start }
+        let previousRow = rows.last { $0.lowerBound < start }
         guard
-            let last = itemFrame(atOffset: count - 1),
-            let top = previousBottom ?? itemFrame(atOffset: start)?.minY
+            let last = rows.last.flatMap(rowFrame),
+            let top = previousRow.map({ $0.lowerBound..<min($0.upperBound, start) }).flatMap(rowFrame)?.maxY
+                ?? appendedRows.first.flatMap(rowFrame)?.minY
         else {
             return true
         }
-        var height = last.maxY - top
         let visibleBottom = collectionView.bounds.maxY
-        let measured = Array(
-            (start..<count).lazy
-                .compactMap { self.itemFrame(atOffset: $0) }
-                .prefix { $0.minY < visibleBottom }
-                .map(\.height)
-        )
-        // 前からある項目がほぼ枠を埋めていて足した項目が 1 つも見えないときは、推定の高さのまま数える。
+        let measured = Array(appendedRows.lazy.compactMap(rowFrame).prefix { $0.minY < visibleBottom }.map(\.height))
+        var height = last.maxY - top
+        // 前からある行がほぼ枠を埋めていて足した行が 1 つも見えないときは、推定の高さのまま数える。
         if !measured.isEmpty {
-            let columnCount = max(1, resolvedColumnCount ?? 1)
-            let unmeasuredRowCount = (count - start - measured.count + columnCount - 1) / columnCount
             let average = measured.reduce(0, +) / CGFloat(measured.count)
-            height += CGFloat(unmeasuredRowCount) * (average - last.height)
+            height += CGFloat(appendedRows.count - measured.count) * (average - last.height)
         }
         return height <= collectionView.bounds.height
+    }
+
+    // 1 つの行に並ぶ項目を囲む枠。
+    private func rowFrame(_ offsets: Range<Int>) -> CGRect? {
+        offsets.compactMap(itemFrame).reduce(nil) { $0?.union($1) ?? $1 }
     }
 
     private func itemFrame(atOffset offset: Int) -> CGRect? {

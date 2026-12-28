@@ -322,6 +322,8 @@ final class KsEdgeInsertionTests: XCTestCase {
         var layout = KsCollectionLayout.list
         // 足した項目を新しいグループにするか。false ならグループを宣言しない。
         var addsGroup = false
+        // 足したグループの 1 つの件数。
+        var addedGroupSize = 1_000
         // 足したグループの見出しの高さ。
         var headerHeight: CGFloat = 30
         var pagingState: KsPagingState?
@@ -333,6 +335,10 @@ final class KsEdgeInsertionTests: XCTestCase {
             let kept = Array(initialRows.dropLast(removedCount))
             return prepended.indices.map { 2_000 + $0 } + (reversesInitial ? kept.reversed() : kept)
                 + added.indices.map { 1_000 + $0 }
+        }
+
+        func group(of id: Int) -> Int {
+            id < 1_000 ? 0 : 1 + (id - 1_000) / addedGroupSize
         }
 
         func height(of id: Int) -> CGFloat {
@@ -359,6 +365,15 @@ final class KsEdgeInsertionTests: XCTestCase {
             // 足した項目の一部が最終行の空きに入る。行の数で数えないと収まると誤る (実際は 990pt)。
             ShortListAppend(
                 name: "最終行に空きのあるグリッド", initial: [600], added: Array(repeating: 330, count: 11), layout: .grid(columns: .fixed(3))
+            ),
+            ShortListAppend(
+                name: "同じ行に高さの違う項目", initial: [600, 600, 600],
+                added: (0..<12).map { $0.isMultiple(of: 3) ? 330 : 30 }, layout: .grid(columns: .fixed(3))
+            ),
+            ShortListAppend(name: "最後の項目だけ低い行", initial: [100, 100], added: [1_300, 50], layout: .grid(columns: .fixed(2))),
+            ShortListAppend(
+                name: "1 件ずつのグループ", initial: Array(repeating: 120, count: 12), added: Array(repeating: 120, count: 10),
+                layout: .grid(columns: .fixed(4)), addsGroup: true, addedGroupSize: 1
             ),
             ShortListAppend(name: "前からある行より高い行", initial: [44], added: Array(repeating: 200, count: 8)),
             ShortListAppend(name: "1 画面より高い 1 件", initial: [100, 100], added: [1_300]),
@@ -397,12 +412,12 @@ final class KsEdgeInsertionTests: XCTestCase {
     }
 
     private func makeConfiguration(_ append: ShortListAppend, updated: Bool) -> KsCollectionConfiguration<KsPagingRow> {
-        let rows = (updated ? append.updated : append.initialRows).map { KsPagingRow(id: $0, group: $0 / 1_000) }
+        let rows = (updated ? append.updated : append.initialRows).map { KsPagingRow(id: $0, group: append.group(of: $0)) }
         var view = KsCollectionView(rows, layout: append.layout) { row in
             KsPagingFixedView(text: "\(row.id)", height: append.height(of: row.id))
         }
         if append.addsGroup {
-            view = view.groups(by: \.group) { group, _ in FixedHeightView(text: "\(group)", height: group == 1 ? append.headerHeight : 30) }
+            view = view.groups(by: \.group) { group, _ in FixedHeightView(text: "\(group)", height: group > 0 ? append.headerHeight : 30) }
         }
         if let state = append.pagingState {
             view = view.paging(state) {}

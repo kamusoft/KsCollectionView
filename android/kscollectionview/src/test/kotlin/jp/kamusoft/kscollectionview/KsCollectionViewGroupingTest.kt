@@ -917,6 +917,20 @@ internal class KsCollectionViewGroupingTest {
                 ShortListAppend(
                     "最終行に空きのあるグリッド", initial = listOf(450.dp), added = List(11) { 250.dp }, layout = KsLayout.Grid(KsColumns.Fixed(3)),
                 ),
+                ShortListAppend(
+                    "同じ行に高さの違う項目",
+                    initial = List(3) { 450.dp },
+                    added = List(15) { if (it % 3 == 0) 210.dp else 30.dp },
+                    layout = KsLayout.Grid(KsColumns.Fixed(3)),
+                ),
+                ShortListAppend(
+                    "1 件ずつのグループ",
+                    initial = List(12) { 120.dp },
+                    added = List(6) { 120.dp },
+                    layout = KsLayout.Grid(KsColumns.Fixed(4)),
+                    addsGroup = true,
+                    addedGroupSize = 1,
+                ),
                 ShortListAppend("前からある行より高い行", initial = listOf(40.dp), added = List(8) { 150.dp }),
                 ShortListAppend("1 画面より高い 1 件", initial = listOf(60.dp, 60.dp), added = listOf(900.dp)),
                 ShortListAppend("ちょうど 1 画面の一覧", initial = listOf(600.dp), added = many),
@@ -1021,6 +1035,8 @@ internal class KsCollectionViewGroupingTest {
         val reversesInitial: Boolean = false,
         val layout: KsLayout = KsLayout.List,
         val addsGroup: Boolean = false,
+        /** 足したグループの 1 つの件数。 */
+        val addedGroupSize: Int = 1_000,
         /** 足したグループの見出しの高さ。 */
         val addedHeaderHeight: Dp = 30.dp,
         val hasFooter: Boolean = false,
@@ -1029,6 +1045,11 @@ internal class KsCollectionViewGroupingTest {
         val controller = KsScrollController()
         var added by mutableStateOf(added)
         var isUpdated by mutableStateOf(false)
+
+        fun groupOf(id: String): String {
+            val (kind, index) = id.split("-")
+            return if (kind == "added") "$kind${index.toInt() / addedGroupSize}" else kind
+        }
 
         val rows: List<Pair<String, Dp>>
             get() {
@@ -1066,8 +1087,8 @@ internal class KsCollectionViewGroupingTest {
                     null
                 },
                 groups = if (case.addsGroup) {
-                    KsGroups(by = { it.first.substringBefore("-") }) { value, _ ->
-                        val height = if (value == "added") case.addedHeaderHeight else headerHeight
+                    KsGroups(by = { (id, _) -> case.groupOf(id) }) { value, _ ->
+                        val height = if (value.startsWith("added")) case.addedHeaderHeight else headerHeight
                         Box(Modifier.fillMaxWidth().height(height).testTag("header-$value"))
                     }
                 } else {
