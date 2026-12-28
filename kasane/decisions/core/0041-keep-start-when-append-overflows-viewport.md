@@ -46,7 +46,7 @@ core/ADR-0018 の決定のうち「差し替えで末尾に項目が入り、直
 
 - 前提 (Context) が崩れたとき
 
-出典: kasane/changes/archive/2026-12-28-short-list-append-jumps-to-end/exploration.md (課題 / 動機・検討した選択肢・決定事項) / kasane/changes/archive/2026-12-28-short-list-append-jumps-to-end/proposal.md (ADR 候補) / kasane/backlog-runs/backlog-20261228/charter.md (対象・任せない判断)
+出典: kasane/changes/archive/2026-12-28-short-list-append-jumps-to-end/exploration.md (課題 / 動機・検討した選択肢・決定事項) / kasane/changes/archive/2026-12-28-short-list-append-jumps-to-end/proposal.md (ADR 候補) / kasane/backlog-runs/archive/2026-12-28-backlog-20261228/charter.md (対象・任せない判断)
 関連: core/ADR-0021 (ページングの終端の後は core/ADR-0018 のとおり末尾に留める。その決まりに本決定の条件も当たる) / android/ADR-0006 (Android の末尾への挿入では同じフレームに位置を要求しない)
 現行照合: 2026-12-28 確認。iOS は `KsCollectionViewController.swift` の `edgeToKeep` が先頭側を先に判定し、`edgeAfterMeasuring` と `appendedItemsFitViewport` が、両端を表示していたときの末尾を、足した分が一覧の枠の高さに収まるときだけ残す。Android は `KsPositionKeeper.kt` の `keepEdge` が先頭側を先に判定し、`followEnd` が、`fitsAppended` で収まらないときに末尾へ送らない。どちらもページングの終端の後に同じ経路を通る。テストは `KsEdgeInsertionTests` と `KsCollectionViewGroupingTest`。判定: 維持
 自動承認: ksn-autopilot backlog-20261228 (2026-12-28、オーナー未確認)
