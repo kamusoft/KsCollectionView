@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "syncedCommit": "41d50f4111b00fe8e05bc38ad6c3636bac32fe90",
+  "syncedCommit": "1767ee91b12382c051ba44ca69e5dd4dc85e76e9",
   "sources": [
     {"path": "kasane/concepts/core/core-model/collection-items.md", "pages": ["references/basics.md", "references/layout.md"]},
     {"path": "kasane/concepts/core/core-model/collection-interaction.md", "pages": ["references/basics.md"]},
